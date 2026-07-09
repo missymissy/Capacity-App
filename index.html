@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Capacity — resource, allocation & effort tracker for IT PM teams -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capacity — Resource Planning</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#151a23; --ink-2:#222a36;
+    --surface:#ffffff; --workspace:#f4f6f8; --line:#e3e7ec; --line-2:#eef1f4;
+    --text:#1d242e; --muted:#697282; --faint:#9aa3b1;
+    --accent:#4338ca; --accent-soft:#eef0fb;
+    --ok:#0f766e; --ok-bg:#e4f4f0;
+    --near:#b45309; --near-bg:#fcf0dd;
+    --over:#b91c1c; --over-bg:#fbe4e4;
+    --under:#1d4ed8; --under-bg:#e8eefb;
+    --idle:#aab3c0; --idle-bg:#f7f9fb;
+    --radius:12px; --shadow:0 1px 2px rgba(20,26,35,.05),0 4px 14px rgba(20,26,35,.05);
+    --mono:"Space Grotesk",ui-sans-serif,system-ui;
+    --ui:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:var(--ui);background:var(--workspace);color:var(--text);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
+  button{font-family:inherit;cursor:pointer}
+  h1,h2,h3{margin:0}
+
+  /* top bar */
+  .topbar{background:var(--ink);color:#fff;padding:0 18px;position:sticky;top:0;z-index:30}
+  .topbar-row{display:flex;align-items:center;gap:18px;height:58px;max-width:1400px;margin:0 auto}
+  .brand{display:flex;align-items:center;gap:10px;flex-shrink:0}
+  .mark{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#6366f1,#4338ca);display:grid;place-items:center;font-family:var(--mono);font-weight:700;color:#fff;font-size:15px}
+  .csc-mark{height:36px;width:auto;display:block}
+  .brand-name{font-family:var(--mono);font-weight:600;font-size:16px;letter-spacing:.2px;line-height:1.1;white-space:nowrap}
+  .brand-sub{font-size:11px;color:#9aa6ba;line-height:1;margin-top:3px}
+  .tabs{display:flex;gap:2px;margin-left:6px}
+  .tab{background:none;border:0;color:#aeb7c6;padding:8px 13px;border-radius:8px;font-size:13px;font-weight:500}
+  .tab:hover{color:#fff;background:rgba(255,255,255,.06)}
+  .tab.active{color:#fff;background:rgba(255,255,255,.11)}
+  .spacer{flex:1}
+  .btn{border:1px solid transparent;border-radius:9px;padding:8px 14px;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:7px}
+  .btn-primary{background:var(--accent);color:#fff}
+  .btn-primary:hover{background:#3730b0}
+  .btn-outline{background:#fff;border:1px solid var(--line);color:var(--text)}
+  .btn-outline:hover{background:var(--workspace)}
+  .icon-btn{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);color:#dfe4ec;width:36px;height:36px;border-radius:9px;display:grid;place-items:center;font-size:16px;position:relative}
+  .icon-btn:hover{background:rgba(255,255,255,.15)}
+  .menu-wrap{position:relative}
+  .menu{position:absolute;right:0;top:44px;background:#fff;color:var(--text);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 34px rgba(20,26,35,.16);min-width:222px;padding:6px;z-index:40}
+  .menu button{display:block;width:100%;text-align:left;background:none;border:0;padding:9px 11px;border-radius:7px;font-size:13px;color:var(--text)}
+  .menu button:hover{background:var(--workspace)}
+  .menu .danger{color:var(--over)}
+  .menu .sep{height:1px;background:var(--line-2);margin:5px 4px}
+  .menu .note{font-size:11.5px;color:var(--muted);padding:7px 11px;line-height:1.4}
+
+  /* layout */
+  .wrap{max-width:1400px;margin:0 auto;padding:20px 18px 60px}
+  .subbar{display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+  .view-title{font-family:var(--mono);font-size:20px;font-weight:600}
+  .view-sub{font-size:12.5px;color:var(--muted)}
+  .seg{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:9px;padding:3px}
+  .seg button{border:0;background:none;padding:5px 12px;border-radius:7px;font-size:12.5px;font-weight:600;color:var(--muted)}
+  .seg button.on{background:var(--accent);color:#fff}
+  .weeknav{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:4px}
+  .weeknav button{background:none;border:0;width:30px;height:28px;border-radius:7px;color:var(--muted);font-size:15px}
+  .weeknav button:hover{background:var(--workspace);color:var(--text)}
+  .weeknav .range{font-size:12.5px;font-weight:600;padding:0 8px;min-width:138px;text-align:center;color:var(--text)}
+  .today-btn{background:#fff;border:1px solid var(--line);border-radius:9px;padding:7px 12px;font-size:12.5px;font-weight:600;color:var(--text)}
+  .today-btn:hover{background:var(--workspace)}
+
+  /* filters */
+  .filters{display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+  .fsel{font-family:inherit;font-size:12.5px;font-weight:500;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--text)}
+  .fsel:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+
+  /* tiles */
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+  .tile{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:15px 16px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+  .tile .label{font-size:12px;color:var(--muted);font-weight:500}
+  .tile .num{font-family:var(--mono);font-size:28px;font-weight:600;margin-top:6px;line-height:1;font-variant-numeric:tabular-nums}
+  .tile .foot{font-size:11.5px;color:var(--faint);margin-top:6px}
+  .tile.alarm{border-color:#f3c2c2}
+  .tile.alarm::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--over)}
+  .tile.alarm .num{color:var(--over)}
+  .tile.clear::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--ok)}
+
+  /* panels */
+  .panel{background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+  .panel.mt{margin-top:18px}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--line-2);gap:12px;flex-wrap:wrap}
+  .panel-head h3{font-size:13.5px;font-weight:600}
+  .trend-wrap{padding:10px 14px 4px}
+  .trend-svg{width:100%;height:auto;display:block}
+
+  /* capacity grid */
+  .grid-scroll{overflow-x:auto}
+  table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
+  table.grid th,table.grid td{text-align:center;font-variant-numeric:tabular-nums}
+  table.grid thead th{position:sticky;top:0;background:#fbfcfd;font-size:11.5px;font-weight:600;color:var(--muted);padding:9px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+  table.grid thead th.thisweek{color:var(--accent);background:var(--accent-soft)}
+  th.who,td.who{position:sticky;left:0;z-index:2;background:#fff;text-align:left;min-width:200px;max-width:200px;padding:10px 14px;border-bottom:1px solid var(--line-2);border-right:1px solid var(--line)}
+  thead th.who{z-index:5;background:#fbfcfd}
+  .who .nm{font-weight:600;font-size:13px;display:flex;align-items:center;gap:6px}
+  .who .rl{font-size:11.5px;color:var(--muted);margin-top:1px}
+  .cap-badge{font-size:10.5px;color:var(--muted);background:var(--workspace);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-weight:600;font-variant-numeric:tabular-nums}
+  .tr-arrow{font-size:12px;font-weight:700;cursor:default}
+  .tr-up{color:var(--over)} .tr-down{color:var(--ok)} .tr-flat{color:var(--faint)}
+  td.cell{padding:0;border-bottom:1px solid var(--line-2);border-right:1px solid var(--line-2)}
+  .cellbtn{width:100%;min-height:46px;border:0;background:transparent;font-size:13px;font-weight:600;font-family:inherit;color:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-variant-numeric:tabular-nums;padding:6px 2px}
+  .cellbtn:hover{outline:2px solid var(--accent);outline-offset:-2px}
+  .cellbtn .pct{font-size:10px;font-weight:600;opacity:.85}
+  .c-idle{color:var(--idle)}
+  .c-ok{background:var(--ok-bg);color:var(--ok)}
+  .c-near{background:var(--near-bg);color:var(--near)}
+  .c-over{background:var(--over-bg);color:var(--over)}
+  .c-over .pct::after{content:" ▲"}
+  .c-vover{background:var(--over-bg);color:var(--over)}
+  .c-vunder{background:var(--under-bg);color:var(--under)}
+  .c-vok{background:var(--ok-bg);color:var(--ok)}
+  .legend{display:flex;gap:16px;align-items:center;padding:11px 16px;border-top:1px solid var(--line-2);flex-wrap:wrap}
+  .legend span{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted)}
+  .swatch{width:12px;height:12px;border-radius:3px;display:inline-block;border:1px solid rgba(0,0,0,.06)}
+
+  /* attention + rebalance */
+  .attn-item{border-bottom:1px solid var(--line-2)}
+  .attn-item:last-child{border-bottom:0}
+  .attn-row{display:flex;align-items:center;gap:14px;padding:12px 16px 6px}
+  .attn-who{min-width:150px;font-weight:600;font-size:13px}
+  .attn-who small{display:block;color:var(--muted);font-weight:500;font-size:11.5px}
+  .attn-bar{flex:1;min-width:120px}
+  .bar-track{height:8px;border-radius:6px;background:var(--line-2);overflow:hidden;position:relative}
+  .bar-fill{height:100%;border-radius:6px;background:var(--over)}
+  .bar-cap{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+  .attn-hours{font-variant-numeric:tabular-nums;font-weight:600;font-size:13px;color:var(--over);min-width:120px;text-align:right}
+  .attn-projs{display:flex;gap:5px;flex-wrap:wrap;min-width:140px;justify-content:flex-end}
+  .ptag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;color:#fff;white-space:nowrap}
+  .slack{display:flex;gap:7px;align-items:center;padding:0 16px 12px 16px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+  .slack b{color:var(--text);font-weight:600}
+  .cand{border:1px solid var(--line);background:#fff;border-radius:20px;padding:4px 11px;font-size:11.5px;font-weight:600;color:var(--text)}
+  .cand:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+  .cand .free{color:var(--ok)}
+
+  /* tables */
+  table.list{width:100%;border-collapse:separate;border-spacing:0;background:#fff}
+  table.list th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600;padding:11px 16px;border-bottom:1px solid var(--line);background:#fbfcfd}
+  table.list td{padding:12px 16px;border-bottom:1px solid var(--line-2);font-size:13.5px;vertical-align:middle}
+  table.list tbody tr:last-child td{border-bottom:0}
+  table.list tfoot td{border-top:2px solid var(--line);border-bottom:0;background:#fbfcfd;font-weight:600;font-size:13.5px}
+  .pill{font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:20px;display:inline-block}
+  .pill.dot{display:inline-flex;align-items:center;gap:6px}
+  .pdot{width:9px;height:9px;border-radius:50%}
+  .st-Active{background:#e4f4f0;color:#0f766e}
+  .st-Planned{background:var(--accent-soft);color:var(--accent)}
+  .st-On\ hold{background:#fcf0dd;color:#b45309}
+  .st-Done{background:#eef1f4;color:#697282}
+  .skilltag{display:inline-block;font-size:11px;font-weight:600;color:var(--muted);background:var(--workspace);border:1px solid var(--line);border-radius:6px;padding:1px 7px;margin:1px 3px 1px 0}
+  .row-actions{display:flex;gap:6px;justify-content:flex-end}
+  .mini{border:1px solid var(--line);background:#fff;border-radius:7px;padding:5px 9px;font-size:12px;font-weight:600;color:var(--muted)}
+  .mini:hover{background:var(--workspace);color:var(--text)}
+  .mini.del:hover{color:var(--over);border-color:#f1c9c9}
+  .num-cell{font-variant-numeric:tabular-nums;font-weight:600}
+  th.sortable{cursor:pointer;user-select:none;white-space:nowrap}
+  th.sortable:hover{color:var(--text)}
+  .filter-row th{padding:8px 16px 10px;border-bottom:1px solid var(--line);background:#fbfcfd;font-weight:400;text-transform:none;letter-spacing:0;vertical-align:top}
+  .fsel.wfull{width:100%}
+  .alloc-foot{padding:11px 16px;border-top:1px solid var(--line-2);font-size:12px;color:var(--muted)}
+  .set-sec{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;border-top:1px solid var(--line-2);padding-top:14px;margin-top:2px}
+  .usage-top{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-bottom:5px}
+  .usage-track{height:8px;border-radius:6px;background:var(--line-2);overflow:hidden}
+  .usage-fill{height:100%;border-radius:6px;transition:width .3s}
+  .usage-counts{font-size:11.5px;color:var(--faint);margin-top:6px}
+  .v-over{color:var(--over)} .v-under{color:var(--under)}
+  .eff-in{width:88px;font-family:inherit;font-size:13.5px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;font-variant-numeric:tabular-nums;color:var(--text)}
+  .eff-in:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+  .eff-foot{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-top:1px solid var(--line-2);gap:10px;flex-wrap:wrap}
+  .cap-note{font-size:12px;color:var(--muted)}
+
+  /* plan vs actual */
+  .pva-row{display:flex;align-items:center;gap:16px;padding:13px 16px;border-bottom:1px solid var(--line-2)}
+  .pva-row:last-child{border-bottom:0}
+  .pva-name{min-width:160px;font-weight:600;font-size:13px;display:flex;align-items:center;gap:8px}
+  .pva-bars{flex:1;display:grid;gap:6px;min-width:170px}
+  .pva-bar{display:flex;align-items:center;gap:8px;font-size:11.5px}
+  .pva-bar .lbl{width:42px;color:var(--muted)}
+  .pva-bar .track{flex:1;height:9px;background:var(--line-2);border-radius:6px;overflow:hidden}
+  .pva-bar .fill{height:100%;border-radius:6px}
+  .pva-bar .fill.plan{background:var(--accent);opacity:.4}
+  .pva-bar .fill.act{background:var(--accent)}
+  .pva-bar .fill.act.hot{background:var(--over)}
+  .pva-bar .val{width:54px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+  .pva-var{min-width:74px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .pva-var small{display:block;font-weight:600;font-size:11px}
+
+  /* empty */
+  .empty{background:#fff;border:1px dashed var(--line);border-radius:var(--radius);padding:48px 24px;text-align:center}
+  .empty h2{font-family:var(--mono);font-size:20px;margin-bottom:8px}
+  .empty p{color:var(--muted);max-width:430px;margin:0 auto 20px}
+  .empty .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+
+  /* modal */
+  .scrim{position:fixed;inset:0;background:rgba(15,20,28,.45);display:grid;place-items:center;z-index:50;padding:18px}
+  .modal{background:#fff;border-radius:14px;width:100%;max-width:460px;box-shadow:0 24px 64px rgba(0,0,0,.3);overflow:hidden}
+  .modal-head{padding:18px 20px;border-bottom:1px solid var(--line-2);display:flex;align-items:center;justify-content:space-between}
+  .modal-head h3{font-family:var(--mono);font-size:17px}
+  .modal-body{padding:18px 20px;display:grid;gap:14px}
+  .modal-foot{padding:14px 20px;border-top:1px solid var(--line-2);display:flex;justify-content:flex-end;gap:9px}
+  .field{display:grid;gap:5px}
+  .field label{font-size:12px;font-weight:600;color:var(--muted)}
+  .field input,.field select{font-family:inherit;font-size:14px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--text);width:100%}
+  .field input:focus,.field select:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .swatches{display:flex;gap:7px;flex-wrap:wrap}
+  .swpick{width:26px;height:26px;border-radius:7px;border:2px solid transparent;cursor:pointer}
+  .swpick.sel{border-color:var(--ink);box-shadow:0 0 0 2px #fff inset}
+  .closex{background:none;border:0;font-size:20px;color:var(--muted);cursor:pointer;line-height:1}
+  .breakdown{display:grid;gap:9px}
+  .bd-row{display:flex;align-items:center;gap:10px;font-size:13px}
+  .bd-cmp{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .bd-total{display:flex;justify-content:space-between;border-top:1px solid var(--line-2);padding-top:10px;margin-top:2px;font-weight:600;font-variant-numeric:tabular-nums}
+
+  /* toast / loading */
+  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:11px 18px;border-radius:10px;font-size:13px;font-weight:500;opacity:0;transition:.25s;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .loading{padding:80px;text-align:center;color:var(--muted)}
+
+  /* governance: scope, status, raid */
+  .field textarea{font-family:inherit;font-size:14px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--text);width:100%;resize:vertical;line-height:1.5}
+  .field textarea:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+  .rag{font-size:11.5px;font-weight:700;padding:2px 10px;border-radius:20px;display:inline-block}
+  .rag-Green{background:var(--ok-bg);color:var(--ok)}
+  .rag-Amber{background:var(--near-bg);color:var(--near)}
+  .rag-Red{background:var(--over-bg);color:var(--over)}
+  .rag-Not\ set{background:#eef1f4;color:var(--muted)}
+  .scope-box{padding:14px 16px;font-size:13.5px;line-height:1.55}
+  .emptyline{color:var(--muted);font-size:13px}
+  .upd-list{padding:0}
+  .upd{padding:12px 16px;border-bottom:1px solid var(--line-2)}
+  .upd:last-child{border-bottom:0}
+  .upd-h{display:flex;align-items:center;gap:10px}
+  .upd-d{font-size:12px;color:var(--muted);font-weight:600}
+  .upd-t{font-size:13.5px;margin-top:6px;line-height:1.5}
+  .rtag{font-size:11px;font-weight:700;padding:2px 9px;border-radius:20px;white-space:nowrap}
+  .t-Risk{background:var(--near-bg);color:var(--near)}
+  .t-Assumption{background:var(--ok-bg);color:var(--ok)}
+  .t-Issue{background:var(--over-bg);color:var(--over)}
+  .t-Dependency{background:var(--accent-soft);color:var(--accent)}
+  .sev{font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+  .sev-Low{background:#eef1f4;color:var(--muted)}
+  .sev-Medium{background:var(--near-bg);color:var(--near)}
+  .sev-High{background:var(--over-bg);color:var(--over)}
+  .s-Open{color:var(--over);font-weight:600}
+  .s-Monitoring,.s-Mitigating{color:var(--near);font-weight:600}
+  .s-Closed{color:var(--muted)}
+
+  /* co-brand footer */
+  .cobrand{max-width:1400px;margin:8px auto 0;padding:18px;display:flex;align-items:center;justify-content:center;gap:16px;border-top:1px solid var(--line);flex-wrap:wrap}
+  .cobrand img{height:40px;width:auto;background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 11px}
+  .cobrand-cap{font-size:12px;color:var(--muted)}
+  @media print{ body.report-open .cobrand{display:none} }
+
+  @media print{
+    body.report-open > .topbar, body.report-open > .wrap, body.report-open > #modalRoot, body.report-open > .toast{display:none !important}
+  }
+
+  @media(max-width:720px){
+    .tiles{grid-template-columns:repeat(2,1fr)}
+    .brand-sub,.view-sub{display:none}
+    .attn-projs,.attn-bar{display:none}
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-row">
+    <div class="brand">
+      <div class="mark"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="8" width="3.2" height="7" rx="1" fill="#fff"/><rect x="6.4" y="4" width="3.2" height="11" rx="1" fill="#fff"/><rect x="11.8" y="1" width="3.2" height="14" rx="1" fill="#fff"/></svg></div>
+      <div>
+        <div class="brand-name">PMO Tool - Resource Management</div>
+        <div class="brand-sub">Shared with your team</div>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs">
+      <button class="tab" data-tab="capacity">Capacity</button>
+      <button class="tab" data-tab="allocations">Allocations</button>
+      <button class="tab" data-tab="effort">Effort</button>
+      <button class="tab" data-tab="people">People</button>
+      <button class="tab" data-tab="projects">Projects</button>
+    </nav>
+    <div class="spacer"></div>
+    <button class="btn btn-primary" id="primaryAdd">+ New</button>
+    <div class="menu-wrap">
+      <button class="icon-btn" id="menuBtn" title="More">⋯</button>
+      <div class="menu" id="menu" style="display:none">
+        <button data-act="settings">Settings</button>
+        <button data-act="sample">Load sample data</button>
+        <button data-act="export">Export as JSON</button>
+        <button data-act="import">Import from JSON</button>
+        <div class="sep"></div>
+        <button class="danger" data-act="clear">Clear all data</button>
+        <div class="sep"></div>
+        <div class="note" id="storeNote">Changes save automatically and are visible to everyone who opens this app.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="wrap" id="view"><div class="loading">Loading…</div></div>
+<div id="modalRoot"></div>
+<div id="reportRoot"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===================== state + storage ===================== */
+const KEY='rm_capacity_v1', SHARED=true;
+const PALETTE=['#4338ca','#0f766e','#b45309','#be185d','#0369a1','#7c3aed','#15803d','#b91c1c','#0891b2','#a16207'];
+let state={people:[],projects:[],allocations:[],actuals:[],settings:{stdWeek:40,warnPct:0.9}};
+let ui={tab:'capacity',windowStart:mondayOf(new Date()),weeks:8,unit:'hours',gridMode:'planned',
+        filters:{role:'',team:'',skill:''},effortWeek:mondayOf(new Date()),effortPerson:'',effortExtra:[],
+        projectId:'',projGridMode:'planned',
+        allocFilters:{person:'',project:'',minLoad:'',period:''},allocSort:{key:'start',dir:'desc'}};
+const uid=()=> (crypto.randomUUID?crypto.randomUUID():'id'+Math.random().toString(36).slice(2)+Date.now().toString(36));
+
+// Storage backend: prefer Claude shared storage; fall back to this browser; else memory-only.
+let backend='memory', storedExisted=false;
+function detectBackend(){
+  if(typeof window!=='undefined' && window.storage && typeof window.storage.get==='function') return 'claude';
+  try{ const k='__rm_test'; localStorage.setItem(k,'1'); localStorage.removeItem(k); return 'local'; }catch(e){ return 'memory'; }
+}
+function applyData(d){
+  state={people:d.people||[],projects:d.projects||[],allocations:d.allocations||[],actuals:d.actuals||[],settings:Object.assign({stdWeek:40,warnPct:0.9},d.settings||{})};
+}
+async function loadState(){
+  backend=detectBackend();
+  try{
+    if(backend==='claude'){ const r=await window.storage.get(KEY,SHARED); if(r&&r.value){applyData(JSON.parse(r.value));storedExisted=true;} }
+    else if(backend==='local'){ const raw=localStorage.getItem(KEY); if(raw){applyData(JSON.parse(raw));storedExisted=true;} }
+  }catch(e){ /* nothing stored yet */ }
+  if(!storedExisted && !state.people.length && !state.projects.length && !state.allocations.length){ seedSample(); persist(); }
+  updateStoreNote();
+}
+function updateStoreNote(){
+  const el=document.getElementById('storeNote'); if(!el)return;
+  el.textContent = backend==='claude' ? 'Changes save automatically and are shared with everyone who opens this app.'
+    : backend==='local' ? 'Changes save automatically in this browser. Use the menu to load fresh sample data or clear it.'
+    : 'Storage unavailable here — changes last only for this session.';
+}
+let saveTimer=null;
+async function persist(){
+  if(backend==='memory') return;
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(async()=>{
+    try{
+      if(backend==='claude') await window.storage.set(KEY,JSON.stringify(state),SHARED);
+      else if(backend==='local') localStorage.setItem(KEY,JSON.stringify(state));
+    }catch(e){ console.error(e); }
+  },120);
+}
+
+/* ===================== date helpers ===================== */
+function mondayOf(d){const x=new Date(d);const day=(x.getDay()+6)%7;x.setHours(0,0,0,0);x.setDate(x.getDate()-day);return x;}
+function addDays(d,n){const x=new Date(d);x.setDate(x.getDate()+n);return x;}
+function iso(d){const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');}
+function parseDate(s){if(!s)return null;const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d);}
+function monthDay(d){return d.toLocaleDateString('en-US',{month:'short',day:'numeric'});}
+function fmtFull(d){return d?d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—';}
+function weekList(){return Array.from({length:ui.weeks},(_,i)=>addDays(ui.windowStart,i*7));}
+function sameWeek(a,b){return mondayOf(a).getTime()===mondayOf(b).getTime();}
+
+/* ===================== compute ===================== */
+function activeInWeek(a,weekMon){
+  const ws=weekMon, we=addDays(weekMon,6);
+  const s=parseDate(a.startDate), e=parseDate(a.endDate);
+  if(!s||!e) return false;
+  return s<=we && e>=ws;
+}
+function weekHours(personId,weekMon){
+  return state.allocations.filter(a=>a.personId===personId&&activeInWeek(a,weekMon)).reduce((t,a)=>t+(+a.hoursPerWeek||0),0);
+}
+function weekAllocs(personId,weekMon){
+  return state.allocations.filter(a=>a.personId===personId&&activeInWeek(a,weekMon));
+}
+function plannedFor(personId,projectId,weekMon){
+  return state.allocations.filter(a=>a.personId===personId&&a.projectId===projectId&&activeInWeek(a,weekMon)).reduce((t,a)=>t+(+a.hoursPerWeek||0),0);
+}
+function getActual(personId,projectId,weekMon){
+  const e=state.actuals.find(a=>a.personId===personId&&a.projectId===projectId&&a.week===iso(weekMon));
+  return e?(+e.hours||0):0;
+}
+function actualWeek(personId,weekMon){
+  const wk=iso(weekMon);
+  return state.actuals.filter(a=>a.personId===personId&&a.week===wk).reduce((t,a)=>t+(+a.hours||0),0);
+}
+function setActual(personId,projectId,weekMon,hours){
+  const wk=iso(weekMon);
+  const i=state.actuals.findIndex(a=>a.personId===personId&&a.projectId===projectId&&a.week===wk);
+  if(hours>0){ if(i>-1)state.actuals[i].hours=hours; else state.actuals.push({id:uid(),personId,projectId,week:wk,hours}); }
+  else if(i>-1)state.actuals.splice(i,1);
+}
+function warnPct(){return state.settings.warnPct||0.9;}
+function band(util){ if(util<=0)return'idle'; if(util>1.0)return'over'; if(util>=warnPct())return'near'; return'ok'; }
+const proj=id=>state.projects.find(p=>p.id===id);
+const person=id=>state.people.find(p=>p.id===id);
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+function filteredPeople(){
+  const f=ui.filters;
+  return state.people.filter(p=>(!f.role||p.role===f.role)&&(!f.team||p.team===f.team)&&(!f.skill||(p.skills||[]).includes(f.skill)));
+}
+
+/* ===================== unit formatting ===================== */
+function stdWeek(){return state.settings.stdWeek||40;}
+function loadStr(h,dec){ return ui.unit==='fte' ? (h/stdWeek()).toFixed(dec==null?2:dec) : h+'h'; }
+function fmtCap(h){ return ui.unit==='fte' ? (h/stdWeek()).toFixed(2)+' FTE' : h+'h/wk'; }
+function loadPair(a,b){ return ui.unit==='fte' ? `${(a/stdWeek()).toFixed(2)} / ${(b/stdWeek()).toFixed(2)} FTE` : `${a} / ${b}h`; }
+function signed(d){ return (d>0?'+':d<0?'−':'')+loadStr(Math.abs(d),1); }
+
+/* ===================== render router ===================== */
+function render(){
+  const activeTab=ui.tab==='project'?'projects':ui.tab;
+  document.querySelectorAll('#tabs .tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===activeTab));
+  const add=document.getElementById('primaryAdd');
+  add.style.display = ui.tab==='effort'?'none':'';
+  add.textContent = ui.tab==='people'?'+ New person': ui.tab==='projects'?'+ New project': ui.tab==='project'?'+ Allocate':'+ New allocation';
+  const v=document.getElementById('view');
+  const empty = !state.people.length && !state.projects.length && !state.allocations.length;
+  if(empty){ v.innerHTML=emptyState(); return; }
+  if(ui.tab==='capacity') v.innerHTML=capacityView();
+  else if(ui.tab==='allocations') v.innerHTML=allocationsView();
+  else if(ui.tab==='effort') v.innerHTML=effortView();
+  else if(ui.tab==='people') v.innerHTML=peopleView();
+  else if(ui.tab==='project') v.innerHTML=projectDetailView();
+  else v.innerHTML=projectsView();
+}
+
+function emptyState(){
+  return `<div class="empty">
+    <h2>Plan your team’s capacity</h2>
+    <p>Add the people on your team, the projects they support, then allocate hours per week. Anyone over 100% lights up red so you can rebalance before it bites.</p>
+    <div class="row">
+      <button class="btn btn-primary" data-open="person">Add your first person</button>
+      <button class="btn btn-outline" data-act="sample">Load sample data</button>
+    </div>
+  </div>`;
+}
+
+/* ===================== subbar ===================== */
+function subbar(title,sub,withNav){
+  const weeks=weekList();
+  const range=`${monthDay(weeks[0])} – ${monthDay(addDays(weeks[weeks.length-1],6))}`;
+  const unitToggle=`<div class="seg"><button data-unit="hours" class="${ui.unit==='hours'?'on':''}">Hours</button><button data-unit="fte" class="${ui.unit==='fte'?'on':''}">FTE</button></div>`;
+  const nav=withNav?`<button class="today-btn" data-nav="today">Today</button>
+    <div class="weeknav"><button data-nav="prev">‹</button><span class="range">${range}</span><button data-nav="next">›</button></div>`:'';
+  return `<div class="subbar"><div><div class="view-title">${title}</div><div class="view-sub">${sub}</div></div><div class="spacer"></div>${unitToggle}${nav}</div>`;
+}
+
+/* ===================== capacity view ===================== */
+function cellValue(p,w){
+  const cap=p.capacityHours||0;
+  if(ui.gridMode==='variance'){
+    const pl=weekHours(p.id,w), ac=actualWeek(p.id,w);
+    if(pl===0&&ac===0) return {cls:'c-idle',label:'<span>·</span>'};
+    const diff=ac-pl, thr=Math.max(2,pl*0.1);
+    const cls=diff>thr?'c-vover':diff<-thr?'c-vunder':'c-vok';
+    const pct=pl?Math.round(ac/pl*100)+'%':(ac>0?'new':'—');
+    return {cls,label:`<span>${signed(diff)}</span><span class="pct">${pct}</span>`};
+  }
+  const h=ui.gridMode==='actual'?actualWeek(p.id,w):weekHours(p.id,w);
+  const u=cap>0?h/cap:0;
+  const label=h>0?`<span>${loadStr(h,1)}</span><span class="pct">${Math.round(u*100)}%</span>`:'<span>·</span>';
+  return {cls:'c-'+band(u),label};
+}
+function gridLegend(){
+  if(ui.gridMode==='variance') return `
+    <span><i class="swatch" style="background:var(--under-bg);border-color:var(--under)"></i>Under plan</span>
+    <span><i class="swatch" style="background:var(--ok-bg);border-color:var(--ok)"></i>On plan</span>
+    <span><i class="swatch" style="background:var(--over-bg);border-color:var(--over)"></i>Over plan</span>
+    <span><i class="swatch" style="background:var(--idle-bg)"></i>None</span>`;
+  return `<span><i class="swatch" style="background:var(--ok-bg);border-color:var(--ok)"></i>Healthy</span>
+    <span><i class="swatch" style="background:var(--near-bg);border-color:var(--near)"></i>Near ${Math.round(warnPct()*100)}–100%</span>
+    <span><i class="swatch" style="background:var(--over-bg);border-color:var(--over)"></i>Over &gt;100%</span>
+    <span><i class="swatch" style="background:var(--idle-bg)"></i>Idle</span>
+    <span style="margin-left:auto"><b class="tr-up">↗</b>&nbsp;rising&nbsp;&nbsp;<b class="tr-down">↘</b>&nbsp;easing</span>`;
+}
+function capacityView(){
+  const weeks=weekList(), now=new Date();
+  const all=filteredPeople();
+
+  let overPeople=new Set(), nearPeople=new Set(), utilSum=0, utilN=0;
+  all.forEach(p=>{ if(!(p.capacityHours>0))return;
+    weeks.forEach(w=>{ const u=weekHours(p.id,w)/p.capacityHours;
+      if(u>1.0)overPeople.add(p.id); else if(u>=warnPct())nearPeople.add(p.id);
+      utilSum+=u;utilN++; });
+  });
+  const avgUtil=utilN?Math.round(utilSum/utilN*100):0;
+
+  const tiles=`<div class="tiles">
+    <div class="tile ${overPeople.size?'alarm':'clear'}"><div class="label">Over capacity</div><div class="num">${overPeople.size}</div><div class="foot">${overPeople.size?'people allocated &gt;100% in this window':'no one is over-allocated'}</div></div>
+    <div class="tile"><div class="label">Near capacity</div><div class="num">${nearPeople.size}</div><div class="foot">${Math.round(warnPct()*100)}–100% loaded</div></div>
+    <div class="tile"><div class="label">Avg utilization</div><div class="num">${avgUtil}%</div><div class="foot">planned · ${all.length} people · ${ui.weeks} weeks</div></div>
+    <div class="tile"><div class="label">Active projects</div><div class="num">${state.projects.filter(p=>p.status==='Active').length}</div><div class="foot">${state.projects.length} total in portfolio</div></div>
+  </div>`;
+
+  const head=`<div>${subbar('Capacity','Who’s loaded, week by week',true)}${filterBar()}</div>`;
+
+  if(all.length===0){
+    const msg=state.people.length?'No people match these filters.':'Add someone to your team to start tracking their weekly load.';
+    return head+tiles+`<div class="empty"><h2>${state.people.length?'Nothing to show':'No people yet'}</h2><p>${msg}</p><div class="row">${state.people.length?'<button class="btn btn-outline" data-clearfilter>Clear filters</button>':'<button class="btn btn-primary" data-open="person">Add a person</button>'}</div></div>`;
+  }
+
+  const trend=`<div class="panel mt"><div class="panel-head"><h3>Utilization trend</h3><span class="view-sub">planned team average · dashed line = 100%</span></div><div class="trend-wrap">${teamTrendSVG(all,weeks)}</div></div>`;
+
+  let th='<th class="who">Person</th>';
+  weeks.forEach(w=>{ th+=`<th class="${sameWeek(w,now)?'thisweek':''}">${monthDay(w)}</th>`; });
+  let rows='';
+  all.forEach(p=>{
+    const arrow=trendArrow(p.id,weeks);
+    let cells='';
+    weeks.forEach(w=>{ const cv=cellValue(p,w); cells+=`<td class="cell"><button class="cellbtn ${cv.cls}" data-cell="${p.id}|${iso(w)}">${cv.label}</button></td>`; });
+    rows+=`<tr><td class="who"><div class="nm">${esc(p.name)} ${arrow}</div><div class="rl">${esc(p.role||'—')} · <span class="cap-badge">${fmtCap(p.capacityHours||0)}</span></div></td>${cells}</tr>`;
+  });
+  const modeSub=ui.gridMode==='planned'?'allocated hours':ui.gridMode==='actual'?'logged hours':'actual − planned';
+  const grid=`<div class="panel mt">
+    <div class="panel-head">
+      <h3>Weekly load</h3>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <span class="view-sub">${modeSub} · click a cell for detail</span>
+        <div class="seg"><button data-grid="planned" class="${ui.gridMode==='planned'?'on':''}">Planned</button><button data-grid="actual" class="${ui.gridMode==='actual'?'on':''}">Actual</button><button data-grid="variance" class="${ui.gridMode==='variance'?'on':''}">Variance</button></div>
+      </div>
+    </div>
+    <div class="grid-scroll"><table class="grid"><thead><tr>${th}</tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="legend">${gridLegend()}</div>
+  </div>`;
+
+  return head+tiles+trend+grid+attentionPanel(all,weeks);
+}
+
+function filterBar(){
+  const roles=[...new Set(state.people.map(p=>p.role).filter(Boolean))].sort();
+  const teams=[...new Set(state.people.map(p=>p.team).filter(Boolean))].sort();
+  const skills=[...new Set(state.people.flatMap(p=>p.skills||[]))].sort();
+  const sel=(name,label,opts,val)=>`<select class="fsel" data-filter="${name}"><option value="">${label}: all</option>${opts.map(o=>`<option ${val===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+  const any=ui.filters.role||ui.filters.team||ui.filters.skill;
+  return `<div class="filters">${sel('role','Role',roles,ui.filters.role)}${sel('team','Team',teams,ui.filters.team)}${sel('skill','Skill',skills,ui.filters.skill)}${any?'<button class="mini" data-clearfilter>Clear filters</button>':''}</div>`;
+}
+
+function trendArrow(pid,weeks){
+  const p=person(pid);
+  if(weeks.length<2||!(p.capacityHours>0)) return '';
+  const half=Math.floor(weeks.length/2);
+  const a=avg(weeks.slice(0,half).map(w=>weekHours(pid,w)/p.capacityHours));
+  const b=avg(weeks.slice(half).map(w=>weekHours(pid,w)/p.capacityHours));
+  const d=b-a;
+  if(d>0.08) return `<span class="tr-arrow tr-up" title="Trending up (+${Math.round(d*100)} pts)">↗</span>`;
+  if(d<-0.08) return `<span class="tr-arrow tr-down" title="Easing (${Math.round(d*100)} pts)">↘</span>`;
+  return `<span class="tr-arrow tr-flat" title="Steady">→</span>`;
+}
+
+function teamTrendSVG(people,weeks){
+  const caps=people.filter(p=>p.capacityHours>0);
+  const data=weeks.map(w=> caps.length? avg(caps.map(p=>weekHours(p.id,w)/p.capacityHours)) : 0);
+  const n=data.length, W=720,H=150,padL=38,padR=14,padT=14,padB=24;
+  const peak=Math.max(1,...data), yMax=Math.max(1.2,peak*1.08);
+  const X=i=> n<=1?padL:padL+i*(W-padL-padR)/(n-1);
+  const Y=v=> padT+(1-v/yMax)*(H-padT-padB);
+  let line='',dots='',xl='';
+  data.forEach((v,i)=>{ line+=(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)+' '; });
+  const area=`M${X(0).toFixed(1)} ${Y(0).toFixed(1)} `+data.map((v,i)=>`L${X(i).toFixed(1)} ${Y(v).toFixed(1)} `).join('')+`L${X(n-1).toFixed(1)} ${Y(0).toFixed(1)} Z`;
+  let pi=0; data.forEach((v,i)=>{ if(v>data[pi])pi=i; });
+  data.forEach((v,i)=>{ const over=v>1; dots+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${i===pi?4:2.5}" fill="${over?'var(--over)':'var(--accent)'}"/>`; });
+  const step=Math.ceil(n/6);
+  weeks.forEach((w,i)=>{ if(i%step===0||i===n-1) xl+=`<text x="${X(i).toFixed(1)}" y="${H-7}" text-anchor="middle" font-size="9.5" fill="var(--faint)">${monthDay(w)}</text>`; });
+  const peakLabel=`<text x="${X(pi).toFixed(1)}" y="${(Y(data[pi])-8).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="${data[pi]>1?'var(--over)':'var(--accent)'}">${Math.round(data[pi]*100)}%</text>`;
+  return `<svg class="trend-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+    <line x1="${padL}" y1="${Y(1).toFixed(1)}" x2="${W-padR}" y2="${Y(1).toFixed(1)}" stroke="var(--over)" stroke-width="1" stroke-dasharray="4 4" opacity=".55"/>
+    <text x="2" y="${(Y(1)+3).toFixed(1)}" font-size="9.5" fill="var(--over)">100%</text>
+    <path d="${area}" fill="var(--accent-soft)" opacity=".7"/>
+    <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+    ${dots}${peakLabel}${xl}
+  </svg>`;
+}
+
+function attentionPanel(all,weeks){
+  const items=[];
+  all.forEach(p=>{ if(!(p.capacityHours>0))return;
+    weeks.forEach(w=>{ const h=weekHours(p.id,w);
+      if(h>p.capacityHours) items.push({person:p,week:w,hours:h,util:h/p.capacityHours,allocs:weekAllocs(p.id,w)}); });
+  });
+  items.sort((a,b)=>b.util-a.util);
+  const top=items.slice(0,8);
+  if(top.length===0){
+    return `<div class="panel mt"><div class="panel-head"><h3>Needs attention</h3></div><div style="padding:26px 16px;color:var(--muted);font-size:13px">Nothing over capacity in this window. 👌</div></div>`;
+  }
+  let html='';
+  top.forEach(it=>{
+    const cap=it.person.capacityHours, pct=Math.round(it.util*100), overage=it.hours-cap;
+    const tags=it.allocs.map(a=>{const pr=proj(a.projectId);return `<span class="ptag" style="background:${pr?pr.color:'#888'}">${esc(pr?pr.name:'—')} ${loadStr(a.hoursPerWeek,1)}</span>`;}).join('');
+    const big=[...it.allocs].sort((a,b)=>b.hoursPerWeek-a.hoursPerWeek)[0];
+    const projId=big?big.projectId:(state.projects[0]&&state.projects[0].id);
+    const cands=all.filter(c=>c.id!==it.person.id&&c.capacityHours>0)
+      .map(c=>({c,free:c.capacityHours-weekHours(c.id,it.week)}))
+      .filter(x=>x.free>=1)
+      .sort((a,b)=> ((b.c.role===it.person.role)-(a.c.role===it.person.role)) || b.free-a.free)
+      .slice(0,3);
+    const slack=cands.length
+      ? `<b>Slack ${monthDay(it.week)}:</b> `+cands.map(x=>{const move=Math.min(Math.round(overage),x.free);return `<button class="cand" data-rebalance="${x.c.id}|${projId}|${move}|${iso(it.week)}">${esc(x.c.name)}${x.c.role===it.person.role?' ·★':''} <span class="free">${loadStr(x.free,1)} free</span></button>`;}).join('')
+      : '<span>No one has slack this week.</span>';
+    html+=`<div class="attn-item">
+      <div class="attn-row">
+        <div class="attn-who">${esc(it.person.name)}<small>Week of ${monthDay(it.week)}</small></div>
+        <div class="attn-bar"><div class="bar-track"><div class="bar-fill" style="width:100%"></div><div class="bar-cap" style="left:${(cap/it.hours*100).toFixed(0)}%"></div></div></div>
+        <div class="attn-hours">${loadPair(it.hours,cap)} · ${pct}%</div>
+        <div class="attn-projs">${tags}</div>
+      </div>
+      <div class="slack">${slack}</div>
+    </div>`;
+  });
+  return `<div class="panel mt"><div class="panel-head"><h3>Needs attention &amp; rebalancing</h3><span class="view-sub">${items.length} over-capacity week${items.length>1?'s':''} · ★ = same role · click a name to reassign</span></div>${html}</div>`;
+}
+
+/* ===================== effort view ===================== */
+function effortView(){
+  if(!state.people.length){
+    return subbar('Effort','Log actual hours and compare to plan')+
+      `<div class="empty"><h2>No people yet</h2><p>Add people first, then they can log the hours they actually spent each week.</p><div class="row"><button class="btn btn-primary" data-open="person">Add a person</button></div></div>`;
+  }
+  if(!person(ui.effortPerson)) ui.effortPerson=state.people[0].id;
+  const p=person(ui.effortPerson), w=ui.effortWeek;
+  const pOpts=state.people.map(x=>`<option value="${x.id}" ${x.id===ui.effortPerson?'selected':''}>${esc(x.name)}</option>`).join('');
+  const weekLabel=`${monthDay(w)} – ${monthDay(addDays(w,6))}`;
+
+  const ids=[]; const add=id=>{ if(id&&!ids.includes(id))ids.push(id); };
+  state.allocations.filter(a=>a.personId===p.id&&activeInWeek(a,w)).forEach(a=>add(a.projectId));
+  state.actuals.filter(a=>a.personId===p.id&&a.week===iso(w)).forEach(a=>add(a.projectId));
+  (ui.effortExtra||[]).forEach(add);
+
+  let pT=0,aT=0,trows='';
+  ids.forEach(pid=>{ const pr=proj(pid); const pl=plannedFor(p.id,pid,w), ac=getActual(p.id,pid,w); pT+=pl; aT+=ac; const d=ac-pl;
+    trows+=`<tr>
+      <td><span class="pill dot"><i class="pdot" style="background:${pr?pr.color:'#888'}"></i>${esc(pr?pr.name:'—')}</span></td>
+      <td class="num-cell">${loadStr(pl,1)}</td>
+      <td><input class="eff-in" data-eff="${pid}" type="number" min="0" step="1" value="${ac||''}" placeholder="0"></td>
+      <td class="num-cell ${d>0?'v-over':d<0?'v-under':''}">${signed(d)}</td>
+    </tr>`;
+  });
+  if(!ids.length) trows=`<tr><td colspan="4" style="color:var(--muted)">Nothing planned this week. Add a project below to log effort.</td></tr>`;
+  const dTot=aT-pT;
+  const addable=state.projects.filter(pr=>!ids.includes(pr.id));
+  const addSel=addable.length?`<select class="fsel" data-addeffproj><option value="">+ Add project to log…</option>${addable.map(pr=>`<option value="${pr.id}">${esc(pr.name)}</option>`).join('')}</select>`:'<span class="cap-note">All projects listed.</span>';
+
+  const timesheet=`<div class="panel">
+    <div class="panel-head">
+      <h3>Log effort</h3>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <select class="fsel" data-effperson>${pOpts}</select>
+        <button class="today-btn" data-effnav="today">This week</button>
+        <div class="weeknav"><button data-effnav="prev">‹</button><span class="range">${weekLabel}</span><button data-effnav="next">›</button></div>
+      </div>
+    </div>
+    <table class="list">
+      <thead><tr><th>Project</th><th>Planned</th><th>Actual</th><th>Variance</th></tr></thead>
+      <tbody>${trows}</tbody>
+      <tfoot><tr><td>Total</td><td class="num-cell">${loadStr(pT,1)}</td><td class="num-cell">${loadStr(aT,1)}</td><td class="num-cell ${dTot>0?'v-over':dTot<0?'v-under':''}">${signed(dTot)}</td></tr></tfoot>
+    </table>
+    <div class="eff-foot">
+      <div>${addSel}</div>
+      <div style="display:flex;gap:9px;align-items:center"><span class="cap-note">Capacity ${fmtCap(p.capacityHours||0)} · logged ${aT>(p.capacityHours||0)?'<b class="v-over">'+Math.round(aT/(p.capacityHours||1)*100)+'%</b>':Math.round(aT/(p.capacityHours||1)*100)+'%'}</span><button class="btn btn-primary" data-saveeffort>Save week</button></div>
+    </div>
+  </div>`;
+  return subbar('Effort','Log actual hours and compare to plan')+timesheet+planVsActual();
+}
+
+function planVsActual(){
+  const weeks=weekList();
+  const stats=state.projects.map(pr=>{ let pl=0,ac=0;
+    state.people.forEach(p=>{ weeks.forEach(w=>{ pl+=plannedFor(p.id,pr.id,w); ac+=getActual(p.id,pr.id,w); }); });
+    return {pr,pl,ac};
+  }).filter(s=>s.pl>0||s.ac>0);
+  if(!stats.length) return '';
+  const maxV=Math.max(1,...stats.map(s=>Math.max(s.pl,s.ac)));
+  let rows='';
+  stats.forEach(s=>{ const d=s.ac-s.pl; const pct=s.pl?Math.round(s.ac/s.pl*100):null;
+    rows+=`<div class="pva-row">
+      <div class="pva-name"><span class="pdot" style="background:${s.pr.color}"></span>${esc(s.pr.name)}</div>
+      <div class="pva-bars">
+        <div class="pva-bar"><span class="lbl">Plan</span><div class="track"><div class="fill plan" style="width:${(s.pl/maxV*100).toFixed(1)}%"></div></div><span class="val">${loadStr(s.pl,1)}</span></div>
+        <div class="pva-bar"><span class="lbl">Actual</span><div class="track"><div class="fill act ${d>0?'hot':''}" style="width:${(s.ac/maxV*100).toFixed(1)}%"></div></div><span class="val">${loadStr(s.ac,1)}</span></div>
+      </div>
+      <div class="pva-var ${d>0?'v-over':d<0?'v-under':''}">${pct!=null?pct+'%':'—'}<small>${signed(d)}</small></div>
+    </div>`;
+  });
+  return `<div class="panel mt"><div class="panel-head"><h3>Plan vs actual</h3><span class="view-sub">all projects · ${monthDay(weeks[0])}–${monthDay(addDays(weeks[weeks.length-1],6))}</span></div>${rows}</div>`;
+}
+
+function saveEffort(){
+  const p=ui.effortPerson, w=ui.effortWeek;
+  document.querySelectorAll('.eff-in').forEach(inp=>{ setActual(p,inp.dataset.eff,w,Math.max(0,+inp.value||0)); });
+  ui.effortExtra=[]; persist(); render(); toast('Effort saved');
+}
+
+/* ===================== allocations view ===================== */
+function allocationsView(){
+  if(!state.allocations.length){
+    return subbar('Allocations','Assign hours per week to projects')+
+      `<div class="empty"><h2>No allocations yet</h2><p>Allocate a person’s weekly hours to a project over a date range. Their load rolls up into the capacity grid automatically.</p><div class="row"><button class="btn btn-primary" data-open="alloc">New allocation</button></div></div>`;
+  }
+  const f=ui.allocFilters, today=new Date(); today.setHours(0,0,0,0);
+  let list=state.allocations.filter(a=>{
+    if(f.person && a.personId!==f.person) return false;
+    if(f.project && a.projectId!==f.project) return false;
+    if(f.minLoad!=='' && (+a.hoursPerWeek||0) < +f.minLoad) return false;
+    if(f.period){
+      const s=parseDate(a.startDate), e=parseDate(a.endDate);
+      if(!s||!e) return false;
+      if(f.period==='active' && !(s<=today && e>=today)) return false;
+      if(f.period==='upcoming' && !(s>today)) return false;
+      if(f.period==='past' && !(e<today)) return false;
+    }
+    return true;
+  });
+  const nameOf=id=>{const p=person(id);return p?p.name.toLowerCase():'~';};
+  const pnameOf=id=>{const pr=proj(id);return pr?pr.name.toLowerCase():'~';};
+  const sk=ui.allocSort.key, dir=ui.allocSort.dir==='asc'?1:-1;
+  list.sort((a,b)=>{
+    let av,bv;
+    if(sk==='person'){av=nameOf(a.personId);bv=nameOf(b.personId);}
+    else if(sk==='project'){av=pnameOf(a.projectId);bv=pnameOf(b.projectId);}
+    else if(sk==='load'){av=+a.hoursPerWeek||0;bv=+b.hoursPerWeek||0;}
+    else {av=(parseDate(a.startDate)||0)&&parseDate(a.startDate).getTime();bv=(parseDate(b.startDate)||0)&&parseDate(b.startDate).getTime();}
+    if(av<bv)return -dir; if(av>bv)return dir; return 0;
+  });
+  const peopleOpts=state.people.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${p.id}" ${f.person===p.id?'selected':''}>${esc(p.name)}</option>`).join('');
+  const projOpts=state.projects.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${p.id}" ${f.project===p.id?'selected':''}>${esc(p.name)}</option>`).join('');
+  const periodOpts=[['','Any time'],['active','Active now'],['upcoming','Upcoming'],['past','Past']].map(([v,l])=>`<option value="${v}" ${f.period===v?'selected':''}>${l}</option>`).join('');
+  const anyFilter=f.person||f.project||f.minLoad!==''||f.period;
+  const caret=k=> ui.allocSort.key===k ? (ui.allocSort.dir==='asc'?' ▲':' ▼') : ' <span style="opacity:.3">⇅</span>';
+
+  let rows='';
+  list.forEach(a=>{
+    const p=person(a.personId), pr=proj(a.projectId);
+    rows+=`<tr>
+      <td>${p?esc(p.name):'<span style="color:var(--faint)">deleted</span>'}</td>
+      <td>${pr?`<span class="pill dot"><i class="pdot" style="background:${pr.color}"></i>${esc(pr.name)}</span>`:'—'}</td>
+      <td class="num-cell">${fmtCap(a.hoursPerWeek)}</td>
+      <td>${a.startDate?monthDay(parseDate(a.startDate)):'—'} → ${a.endDate?monthDay(parseDate(a.endDate)):'—'}</td>
+      <td><div class="row-actions"><button class="mini" data-edit-alloc="${a.id}">Edit</button><button class="mini del" data-del-alloc="${a.id}">Delete</button></div></td>
+    </tr>`;
+  });
+  if(!list.length) rows='<tr><td colspan="5" style="color:var(--muted)">No allocations match these filters.</td></tr>';
+
+  return subbar('Allocations','Assign hours per week to projects')+
+    `<div class="panel"><table class="list">
+      <thead>
+        <tr>
+          <th class="sortable" data-allocsort="person">Person${caret('person')}</th>
+          <th class="sortable" data-allocsort="project">Project${caret('project')}</th>
+          <th class="sortable" data-allocsort="load">Load${caret('load')}</th>
+          <th class="sortable" data-allocsort="start">Date range${caret('start')}</th>
+          <th></th>
+        </tr>
+        <tr class="filter-row">
+          <th><select class="fsel wfull" data-allocfilter="person"><option value="">All people</option>${peopleOpts}</select></th>
+          <th><select class="fsel wfull" data-allocfilter="project"><option value="">All projects</option>${projOpts}</select></th>
+          <th><input class="fsel wfull" type="number" min="0" step="1" placeholder="≥ h/wk" data-allocfilter="minLoad" value="${f.minLoad}"></th>
+          <th><select class="fsel wfull" data-allocfilter="period">${periodOpts}</select></th>
+          <th>${anyFilter?'<button class="mini" data-allocclear>Clear</button>':''}</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="alloc-foot">${list.length} of ${state.allocations.length} allocation${state.allocations.length!==1?'s':''}${anyFilter?' shown':''}</div>
+    </div>`;
+}
+
+/* ===================== people view ===================== */
+function peopleView(){
+  if(!state.people.length){
+    return subbar('People','Your team, capacity and skills')+
+      `<div class="empty"><h2>No people yet</h2><p>Add the people you’re planning across, each with a weekly capacity and the skills they bring.</p><div class="row"><button class="btn btn-primary" data-open="person">Add a person</button></div></div>`;
+  }
+  let rows='';
+  state.people.forEach(p=>{
+    const projs=new Set(state.allocations.filter(a=>a.personId===p.id).map(a=>a.projectId)).size;
+    const sk=(p.skills||[]).map(s=>`<span class="skilltag">${esc(s)}</span>`).join('')||'—';
+    rows+=`<tr>
+      <td style="font-weight:600">${esc(p.name)}</td>
+      <td>${esc(p.role||'—')}</td>
+      <td>${esc(p.team||'—')}</td>
+      <td>${sk}</td>
+      <td class="num-cell">${fmtCap(p.capacityHours||0)}</td>
+      <td class="num-cell">${projs}</td>
+      <td><div class="row-actions"><button class="mini" data-edit-person="${p.id}">Edit</button><button class="mini del" data-del-person="${p.id}">Delete</button></div></td>
+    </tr>`;
+  });
+  return subbar('People','Your team, capacity and skills')+
+    `<div class="panel"><table class="list"><thead><tr><th>Name</th><th>Role</th><th>Team</th><th>Skills</th><th>Capacity</th><th>Projects</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+/* ===================== projects view ===================== */
+function projectsView(){
+  if(!state.projects.length){
+    return subbar('Projects','The work your team supports')+
+      `<div class="empty"><h2>No projects yet</h2><p>Add the projects and applications your team supports so you can allocate people to them.</p><div class="row"><button class="btn btn-primary" data-open="project">Add a project</button></div></div>`;
+  }
+  let rows='';
+  state.projects.forEach(p=>{
+    const ppl=new Set(state.allocations.filter(a=>a.projectId===p.id).map(a=>a.personId)).size;
+    const tot=state.allocations.filter(a=>a.projectId===p.id).reduce((t,a)=>t+(+a.hoursPerWeek||0),0);
+    rows+=`<tr>
+      <td><button class="pill dot" data-openproject="${p.id}" style="border:0;background:none;cursor:pointer;font:inherit"><i class="pdot" style="background:${p.color}"></i><strong style="color:var(--accent);text-decoration:underline;text-underline-offset:2px">${esc(p.name)}</strong></button></td>
+      <td><span class="pill st-${p.status}">${p.status}</span></td>
+      <td class="num-cell">${ppl}</td>
+      <td class="num-cell">${fmtCap(tot)}</td>
+      <td><div class="row-actions"><button class="mini" data-openproject="${p.id}">View</button><button class="mini" data-edit-project="${p.id}">Edit</button><button class="mini del" data-del-project="${p.id}">Delete</button></div></td>
+    </tr>`;
+  });
+  return subbar('Projects','The work your team supports')+
+    `<div class="panel"><table class="list"><thead><tr><th>Project</th><th>Status</th><th>People</th><th>Allocated</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+/* ===================== project detail view ===================== */
+function projectTrendSVG(projId,weeks){
+  const sc=ui.unit==='fte'?1/stdWeek():1;
+  const plan=weeks.map(w=>state.people.reduce((t,p)=>t+plannedFor(p.id,projId,w),0)*sc);
+  const act=weeks.map(w=>state.people.reduce((t,p)=>t+getActual(p.id,projId,w),0)*sc);
+  const n=weeks.length, W=720,H=150,padL=34,padR=14,padT=14,padB=24;
+  const yMax=Math.max(1,...plan,...act)*1.1;
+  const X=i=> n<=1?padL:padL+i*(W-padL-padR)/(n-1);
+  const Y=v=> padT+(1-v/yMax)*(H-padT-padB);
+  const path=arr=>arr.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join(' ');
+  let xl='',dots=''; const step=Math.ceil(n/6);
+  weeks.forEach((w,i)=>{ if(i%step===0||i===n-1) xl+=`<text x="${X(i).toFixed(1)}" y="${H-7}" text-anchor="middle" font-size="9.5" fill="var(--faint)">${monthDay(w)}</text>`; });
+  act.forEach((v,i)=>{ const over=v>plan[i]+1e-9; dots+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="2.6" fill="${over?'var(--over)':'var(--accent)'}"/>`; });
+  return `<svg class="trend-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+    <path d="${path(plan)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4" opacity=".5"/>
+    <path d="${path(act)}" fill="none" stroke="var(--accent)" stroke-width="2.4"/>
+    ${dots}${xl}
+  </svg>`;
+}
+function projectDetailView(){
+  const pr=proj(ui.projectId);
+  if(!pr){ ui.tab='projects'; return projectsView(); }
+  const weeks=weekList(), now=new Date();
+  const ids=[]; const add=id=>{ if(id&&!ids.includes(id))ids.push(id); };
+  state.allocations.filter(a=>a.projectId===pr.id&&weeks.some(w=>activeInWeek(a,w))).forEach(a=>add(a.personId));
+  state.actuals.filter(a=>a.projectId===pr.id&&weeks.some(w=>iso(w)===a.week)).forEach(a=>add(a.personId));
+  let planT=0,actT=0;
+  ids.forEach(pid=>weeks.forEach(w=>{planT+=plannedFor(pid,pr.id,w);actT+=getActual(pid,pr.id,w);}));
+  const varT=actT-planT;
+
+  const unitToggle=`<div class="seg"><button data-unit="hours" class="${ui.unit==='hours'?'on':''}">Hours</button><button data-unit="fte" class="${ui.unit==='fte'?'on':''}">FTE</button></div>`;
+  const range=`${monthDay(weeks[0])} – ${monthDay(addDays(weeks[weeks.length-1],6))}`;
+  const nav=`<button class="today-btn" data-nav="today">Today</button><div class="weeknav"><button data-nav="prev">‹</button><span class="range">${range}</span><button data-nav="next">›</button></div>`;
+  const head=`<div class="subbar">
+    <div style="display:flex;align-items:center;gap:12px">
+      <button class="mini" data-backprojects>‹ Projects</button>
+      <div><div class="view-title" style="display:flex;align-items:center;gap:9px"><span class="pdot" style="width:12px;height:12px;background:${pr.color}"></span>${esc(pr.name)} <span class="pill st-${pr.status}" style="font-family:var(--ui)">${pr.status}</span></div><div class="view-sub">Allocation mapping, variance and trend</div></div>
+    </div>
+    <div class="spacer"></div><button class="btn btn-outline" data-report>⤢ Report</button>${unitToggle}${nav}
+  </div>`;
+
+  const tiles=`<div class="tiles">
+    <div class="tile"><div class="label">Planned</div><div class="num">${loadStr(planT,1)}</div><div class="foot">allocated this window</div></div>
+    <div class="tile"><div class="label">Actual</div><div class="num">${loadStr(actT,1)}</div><div class="foot">logged this window</div></div>
+    <div class="tile ${varT>0?'alarm':varT<0?'':'clear'}"><div class="label">Variance</div><div class="num">${signed(varT)}</div><div class="foot">${planT?Math.round(actT/planT*100)+'% of plan':'—'}</div></div>
+    <div class="tile"><div class="label">People</div><div class="num">${ids.length}</div><div class="foot">mapped to this project</div></div>
+  </div>`;
+
+  const trend=`<div class="panel mt"><div class="panel-head"><h3>Planned vs actual trend</h3><span class="view-sub"><b style="color:var(--accent)">— actual</b> &nbsp; <b style="color:var(--accent);opacity:.55">– – plan</b> · ${ui.unit==='fte'?'FTE':'hours'} per week</span></div><div class="trend-wrap">${projectTrendSVG(pr.id,weeks)}</div></div>`;
+
+  // allocation mapping grid
+  let thh='<th class="who">Person</th>';
+  weeks.forEach(w=>thh+=`<th class="${sameWeek(w,now)?'thisweek':''}">${monthDay(w)}</th>`);
+  let maxCell=1;
+  ids.forEach(pid=>weeks.forEach(w=>{ const h=ui.projGridMode==='actual'?getActual(pid,pr.id,w):plannedFor(pid,pr.id,w); if(h>maxCell)maxCell=h; }));
+  let grows='';
+  ids.forEach(pid=>{ const p=person(pid); let cells='';
+    weeks.forEach(w=>{
+      if(ui.projGridMode==='variance'){
+        const pl=plannedFor(pid,pr.id,w),ac=getActual(pid,pr.id,w);
+        if(pl===0&&ac===0){cells+=`<td class="cell"><div class="cellbtn c-idle"><span>·</span></div></td>`;return;}
+        const d=ac-pl,thr=Math.max(2,pl*0.1),cls=d>thr?'c-vover':d<-thr?'c-vunder':'c-vok';
+        cells+=`<td class="cell"><div class="cellbtn ${cls}"><span>${signed(d)}</span></div></td>`;
+      }else{
+        const h=ui.projGridMode==='actual'?getActual(pid,pr.id,w):plannedFor(pid,pr.id,w);
+        const alpha=h>0?(0.12+0.5*(h/maxCell)).toFixed(2):0;
+        cells+=`<td class="cell"><div class="cellbtn" style="background:rgba(67,56,202,${alpha});color:${h>0?'var(--text)':'var(--idle)'}">${h>0?loadStr(h,1):'<span>·</span>'}</div></td>`;
+      }
+    });
+    grows+=`<tr><td class="who"><div class="nm">${esc(p?p.name:'—')}</div><div class="rl">${esc(p&&p.role||'')}</div></td>${cells}</tr>`;
+  });
+  if(!ids.length) grows=`<tr><td class="who">—</td><td colspan="${weeks.length}" style="padding:16px;color:var(--muted)">No one is mapped to this project in this window.</td></tr>`;
+  const modeSub=ui.projGridMode==='planned'?'planned hours':ui.projGridMode==='actual'?'logged hours':'actual − planned';
+  const mapping=`<div class="panel mt">
+    <div class="panel-head"><h3>Allocation mapping</h3>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="view-sub">${modeSub} per person/week</span>
+      <div class="seg"><button data-projgrid="planned" class="${ui.projGridMode==='planned'?'on':''}">Planned</button><button data-projgrid="actual" class="${ui.projGridMode==='actual'?'on':''}">Actual</button><button data-projgrid="variance" class="${ui.projGridMode==='variance'?'on':''}">Variance</button></div></div>
+    </div>
+    <div class="grid-scroll"><table class="grid"><thead><tr>${thh}</tr></thead><tbody>${grows}</tbody></table></div>
+  </div>`;
+
+  // by-person variance table
+  let vrows='';
+  ids.forEach(pid=>{ const p=person(pid); let pl=0,ac=0;
+    weeks.forEach(w=>{pl+=plannedFor(pid,pr.id,w);ac+=getActual(pid,pr.id,w);});
+    const d=ac-pl;
+    const al=state.allocations.filter(a=>a.personId===pid&&a.projectId===pr.id);
+    let mapStr='<span style="color:var(--faint)">unplanned</span>';
+    if(al.length){ const s=al.map(a=>parseDate(a.startDate)).sort((x,y)=>x-y)[0]; const e=al.map(a=>parseDate(a.endDate)).sort((x,y)=>x-y).slice(-1)[0]; mapStr=`${monthDay(s)} → ${monthDay(e)}`; }
+    vrows+=`<tr><td style="font-weight:600">${esc(p?p.name:'—')}</td><td>${mapStr}</td><td class="num-cell">${loadStr(pl,1)}</td><td class="num-cell">${loadStr(ac,1)}</td><td class="num-cell ${d>0?'v-over':d<0?'v-under':''}">${signed(d)}${pl?' · '+Math.round(ac/pl*100)+'%':''}</td></tr>`;
+  });
+  const vtable=`<div class="panel mt"><div class="panel-head"><h3>By person</h3><span class="view-sub">mapping &amp; variance · this window</span></div>
+    <table class="list"><thead><tr><th>Person</th><th>Mapped</th><th>Planned</th><th>Actual</th><th>Variance</th></tr></thead>
+    <tbody>${vrows||'<tr><td colspan="5" style="color:var(--muted)">No one mapped yet.</td></tr>'}</tbody>
+    <tfoot><tr><td>Total</td><td></td><td class="num-cell">${loadStr(planT,1)}</td><td class="num-cell">${loadStr(actT,1)}</td><td class="num-cell ${varT>0?'v-over':varT<0?'v-under':''}">${signed(varT)}</td></tr></tfoot></table></div>`;
+
+  return head+tiles+statusPanel(pr)+scopePanel(pr)+raidPanel(pr)+trend+mapping+vtable;
+}
+
+/* ===================== project governance: scope / status / raid ===================== */
+function ragOf(pr){ const u=[...(pr.updates||[])].sort((a,b)=>b.date.localeCompare(a.date)); return u[0]?u[0].status:'Not set'; }
+
+function statusPanel(pr){
+  const ups=[...(pr.updates||[])].sort((a,b)=>b.date.localeCompare(a.date));
+  const rag=ups[0]?ups[0].status:'Not set';
+  const rows=ups.length? ups.map(u=>`<div class="upd">
+      <div class="upd-h"><span class="rag rag-${u.status}">${u.status}</span><span class="upd-d">${fmtFull(parseDate(u.date))}</span>
+        <div class="row-actions" style="margin-left:auto"><button class="mini" data-edit-update="${u.id}">Edit</button><button class="mini del" data-del-update="${u.id}">Delete</button></div></div>
+      <div class="upd-t">${esc(u.text).replace(/\n/g,'<br>')}</div>
+    </div>`).join('') : '<div class="upd"><span class="emptyline">No status updates yet.</span></div>';
+  return `<div class="panel mt"><div class="panel-head"><h3>Status updates <span class="rag rag-${rag}" style="margin-left:8px">${rag}</span></h3><button class="mini" data-add-update>+ Add update</button></div><div class="upd-list">${rows}</div></div>`;
+}
+
+function scopePanel(pr){
+  const s=(pr.scope||'').trim();
+  return `<div class="panel mt"><div class="panel-head"><h3>Scope</h3><button class="mini" data-edit-scope>${s?'Edit':'Add scope'}</button></div>
+    <div class="scope-box">${s?esc(s).replace(/\n/g,'<br>'):'<span class="emptyline">No scope defined yet. Add a scope statement to anchor what this project will and won’t deliver.</span>'}</div></div>`;
+}
+
+function raidPanel(pr){
+  const ord={Open:0,Mitigating:1,Monitoring:2,Closed:3};
+  const items=[...(pr.raid||[])].sort((a,b)=>(ord[a.status]??9)-(ord[b.status]??9));
+  const c=t=>items.filter(i=>i.type===t).length;
+  const sub=`${c('Risk')} risk${c('Risk')!==1?'s':''} · ${c('Assumption')} assumption${c('Assumption')!==1?'s':''} · ${c('Issue')} issue${c('Issue')!==1?'s':''} · ${c('Dependency')} dependenc${c('Dependency')!==1?'ies':'y'}`;
+  const rows=items.length? items.map(i=>`<tr>
+      <td><span class="rtag t-${i.type}">${i.type}</span></td>
+      <td><div style="font-weight:600">${esc(i.title)}</div>${i.detail?`<div style="color:var(--muted);font-size:12px;margin-top:2px">${esc(i.detail)}</div>`:''}</td>
+      <td>${esc(i.owner||'—')}</td>
+      <td>${i.severity?`<span class="sev sev-${i.severity}">${i.severity}</span>`:'—'}</td>
+      <td><span class="s-${i.status}">${i.status}</span></td>
+      <td>${i.due?monthDay(parseDate(i.due)):'—'}</td>
+      <td><div class="row-actions"><button class="mini" data-edit-raid="${i.id}">Edit</button><button class="mini del" data-del-raid="${i.id}">Delete</button></div></td>
+    </tr>`).join('') : '<tr><td colspan="7" style="color:var(--muted)">No risks, assumptions, issues or dependencies logged.</td></tr>';
+  return `<div class="panel mt"><div class="panel-head"><h3>Risks, assumptions, issues &amp; dependencies</h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="view-sub">${sub}</span><button class="mini" data-add-raid>+ Add item</button></div></div>
+    <table class="list"><thead><tr><th>Type</th><th>Item</th><th>Owner</th><th>Severity</th><th>Status</th><th>Due</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function scopeModal(){ const pr=proj(ui.projectId);
+  return modalShell('Project scope',`<div class="field"><label>Scope statement</label><textarea id="f_scope" rows="6" placeholder="What this project will deliver, key boundaries, and what’s explicitly out of scope.">${esc(pr.scope||'')}</textarea></div>`,
+    `<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" data-save="scope">Save scope</button>`);
+}
+function updateModal(u){ u=u||{};
+  return modalShell(u.id?'Edit status update':'Add status update',`
+    <div class="two">
+      <div class="field"><label>Date</label><input id="u_date" type="date" value="${u.date||iso(new Date())}"></div>
+      <div class="field"><label>Status (RAG)</label><select id="u_status">${['Green','Amber','Red'].map(s=>`<option ${u.status===s?'selected':''}>${s}</option>`).join('')}</select></div>
+    </div>
+    <div class="field"><label>Update</label><textarea id="u_text" rows="5" placeholder="Progress this period, what’s next, and any blockers.">${esc(u.text||'')}</textarea></div>
+  `,`<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" data-save="update" data-id="${u.id||''}">${u.id?'Save':'Add update'}</button>`);
+}
+function raidModal(it){ it=it||{};
+  const typeOpts=['Risk','Assumption','Issue','Dependency'].map(s=>`<option ${it.type===s?'selected':''}>${s}</option>`).join('');
+  const sevOpts=['','Low','Medium','High'].map(s=>`<option value="${s}" ${it.severity===s?'selected':''}>${s||'—'}</option>`).join('');
+  const stOpts=['Open','Monitoring','Mitigating','Closed'].map(s=>`<option ${it.status===s?'selected':''}>${s}</option>`).join('');
+  return modalShell(it.id?'Edit item':'Add RAID item (risk / assumption / issue / dependency)',`
+    <div class="two"><div class="field"><label>Type</label><select id="r_type">${typeOpts}</select></div><div class="field"><label>Status</label><select id="r_status">${stOpts}</select></div></div>
+    <div class="field"><label>Title</label><input id="r_title" value="${esc(it.title||'')}" placeholder="Short summary"></div>
+    <div class="field"><label>Detail</label><textarea id="r_detail" rows="3" placeholder="Description, impact, and mitigation / resolution plan.">${esc(it.detail||'')}</textarea></div>
+    <div class="two"><div class="field"><label>Owner</label><input id="r_owner" value="${esc(it.owner||'')}" placeholder="optional"></div><div class="field"><label>Severity</label><select id="r_sev">${sevOpts}</select></div></div>
+    <div class="field"><label>Due / review date</label><input id="r_due" type="date" value="${it.due||''}"></div>
+  `,`<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" data-save="raid" data-id="${it.id||''}">${it.id?'Save':'Add item'}</button>`);
+}
+function saveScope(){ const pr=proj(ui.projectId); if(!pr)return; pr.scope=val('f_scope'); done(); toast('Scope saved'); }
+function saveUpdate(id){ const pr=proj(ui.projectId); if(!pr)return; pr.updates=pr.updates||[];
+  const o={date:val('u_date')||iso(new Date()),status:val('u_status')||'Green',text:val('u_text').trim()};
+  if(!o.text)return toast('Add some text for the update');
+  if(id)Object.assign(pr.updates.find(u=>u.id===id),o); else pr.updates.push({id:uid(),...o});
+  done();
+}
+function saveRaid(id){ const pr=proj(ui.projectId); if(!pr)return; pr.raid=pr.raid||[];
+  const title=val('r_title').trim(); if(!title)return toast('Add a title');
+  const o={type:val('r_type'),status:val('r_status'),title,detail:val('r_detail').trim(),owner:val('r_owner').trim(),severity:val('r_sev'),due:val('r_due')};
+  if(id)Object.assign(pr.raid.find(x=>x.id===id),o); else pr.raid.push({id:uid(),...o});
+  done();
+}
+
+/* ===================== pop-out report ===================== */
+const REPORT_CSS=`
+.rpt-scrim{position:fixed;inset:0;background:rgba(15,20,28,.55);z-index:80;overflow:auto;padding:24px;display:flex;flex-direction:column;align-items:center}
+.rpt-toolbar{position:sticky;top:0;align-self:stretch;display:flex;justify-content:center;gap:10px;margin-bottom:16px;z-index:1}
+.rpt-toolbar button{border:0;border-radius:9px;padding:9px 16px;font-weight:600;font-size:13px;cursor:pointer;font-family:inherit}
+.rpt-btn{background:#4338ca;color:#fff}
+.rpt-btn2{background:#fff;color:#1d242e;border:1px solid #d7dce3}
+.rpt-sheet{background:#fff;width:100%;max-width:820px;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.3);padding:40px 44px;color:#1d242e;line-height:1.5}
+.rpt-logos{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:18px;margin-bottom:18px;border-bottom:1px solid #e3e7ec}
+.rpt-logos img{width:auto;display:block}
+.rpt-logo-csc{height:54px}
+.rpt-logo-uni{height:40px}
+.rpt-sheet h1{font-size:24px;margin:0 0 4px}
+.rpt-sheet h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#697282;margin:26px 0 10px;border-bottom:1px solid #e3e7ec;padding-bottom:6px}
+.rpt-meta{color:#697282;font-size:13px;margin-bottom:6px}
+.rpt-rag{display:inline-block;font-weight:700;font-size:12px;padding:3px 12px;border-radius:20px}
+.rag-Green{background:#e4f4f0;color:#0f766e}.rag-Amber{background:#fcf0dd;color:#b45309}.rag-Red{background:#fbe4e4;color:#b91c1c}
+.rpt-scope{font-size:14px;white-space:pre-wrap}
+.rpt-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+.rpt-table th{text-align:left;border-bottom:2px solid #e3e7ec;padding:7px 8px;color:#697282;font-size:11px;text-transform:uppercase;letter-spacing:.03em}
+.rpt-table td{border-bottom:1px solid #eef1f4;padding:8px;vertical-align:top}
+.rpt-tag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;white-space:nowrap}
+.t-Risk{background:#fcf0dd;color:#b45309}.t-Assumption{background:#e4f4f0;color:#0f766e}.t-Issue{background:#fbe4e4;color:#b91c1c}.t-Dependency{background:#eef0fb;color:#4338ca}
+.s-Open{color:#b91c1c;font-weight:600}.s-Closed{color:#697282}.s-Monitoring,.s-Mitigating{color:#b45309;font-weight:600}
+.rpt-upd{border-left:3px solid #e3e7ec;padding:2px 0 2px 12px;margin:0 0 12px}
+.rpt-upd .d{font-size:12px;color:#697282;margin-bottom:3px}
+.rpt-over{color:#b91c1c;font-weight:600}.rpt-under{color:#1d4ed8;font-weight:600}
+.rpt-foot{margin-top:30px;border-top:1px solid #e3e7ec;padding-top:12px;color:#9aa3b1;font-size:11.5px}
+@media print{.rpt-toolbar{display:none}.rpt-sheet{box-shadow:none;max-width:none;border-radius:0;padding:0}.rpt-scrim{position:static;background:#fff;padding:0}}
+`;
+function buildReportInner(projId){
+  const pr=proj(projId); if(!pr) return '';
+  const weeks=weekList();
+  const ids=[]; const add=id=>{ if(id&&!ids.includes(id))ids.push(id); };
+  state.allocations.filter(a=>a.projectId===pr.id&&weeks.some(w=>activeInWeek(a,w))).forEach(a=>add(a.personId));
+  state.actuals.filter(a=>a.projectId===pr.id&&weeks.some(w=>iso(w)===a.week)).forEach(a=>add(a.personId));
+  let planT=0,actT=0; const per=[];
+  ids.forEach(pid=>{let pl=0,ac=0;weeks.forEach(w=>{pl+=plannedFor(pid,pr.id,w);ac+=getActual(pid,pr.id,w);});planT+=pl;actT+=ac;per.push({pid,pl,ac});});
+  const varT=actT-planT;
+  const ups=[...(pr.updates||[])].sort((a,b)=>b.date.localeCompare(a.date));
+  const rag=ups[0]?ups[0].status:'Not set';
+  const ord={Open:0,Mitigating:1,Monitoring:2,Closed:3};
+  const raid=[...(pr.raid||[])].sort((a,b)=>(ord[a.status]??9)-(ord[b.status]??9));
+  const ragTag=rag==='Not set'?`<span class="rpt-rag" style="background:#eef1f4;color:#697282">Not set</span>`:`<span class="rpt-rag rag-${rag}">${rag}</span>`;
+
+  const scopeHtml=(pr.scope||'').trim()?`<div class="rpt-scope">${esc(pr.scope)}</div>`:'<div class="rpt-scope" style="color:#9aa3b1">Not defined.</div>';
+  const updHtml=ups.length? ups.slice(0,5).map(u=>`<div class="rpt-upd"><div class="d"><span class="rpt-rag rag-${u.status}">${u.status}</span> &nbsp;${fmtFull(parseDate(u.date))}</div><div>${esc(u.text).replace(/\n/g,'<br>')}</div></div>`).join('') : '<div style="color:#9aa3b1">No updates recorded.</div>';
+  const perRows=per.length? per.map(x=>{const p=person(x.pid);const d=x.ac-x.pl;return `<tr><td>${esc(p?p.name:'—')}</td><td>${loadStr(x.pl,1)}</td><td>${loadStr(x.ac,1)}</td><td class="${d>0?'rpt-over':d<0?'rpt-under':''}">${signed(d)}</td></tr>`;}).join('') : '<tr><td colspan="4" style="color:#9aa3b1">No one mapped.</td></tr>';
+  const raidRows=raid.length? raid.map(i=>`<tr><td><span class="rpt-tag t-${i.type}">${i.type}</span></td><td><b>${esc(i.title)}</b>${i.detail?`<div style="color:#697282">${esc(i.detail)}</div>`:''}</td><td>${esc(i.owner||'—')}</td><td>${i.severity||'—'}</td><td class="s-${i.status}">${i.status}</td><td>${i.due?fmtFull(parseDate(i.due)):'—'}</td></tr>`).join('') : '<tr><td colspan="6" style="color:#9aa3b1">None logged.</td></tr>';
+
+  return `
+    <h1>${esc(pr.name)}</h1>
+    <div class="rpt-meta">Status report · ${fmtFull(weeks[0])} – ${fmtFull(addDays(weeks[weeks.length-1],6))}</div>
+    <div style="margin:10px 0 4px">${ragTag} &nbsp; <span style="font-size:13px;color:#697282">Lifecycle: ${pr.status}</span></div>
+    <h2>Scope</h2>${scopeHtml}
+    <h2>Status</h2>${updHtml}
+    <h2>Resourcing — plan vs actual</h2>
+    <div class="rpt-meta">Planned ${loadStr(planT,1)} · Actual ${loadStr(actT,1)} · Variance <span class="${varT>0?'rpt-over':varT<0?'rpt-under':''}">${signed(varT)}</span>${planT?` (${Math.round(actT/planT*100)}% of plan)`:''}</div>
+    <table class="rpt-table"><thead><tr><th>Person</th><th>Planned</th><th>Actual</th><th>Variance</th></tr></thead><tbody>${perRows}</tbody></table>
+    <h2>Risks, assumptions, issues &amp; dependencies</h2>
+    <table class="rpt-table"><thead><tr><th>Type</th><th>Item</th><th>Owner</th><th>Severity</th><th>Status</th><th>Due</th></tr></thead><tbody>${raidRows}</tbody></table>
+    <div class="rpt-foot">Generated ${fmtFull(new Date())} · Capacity resource planner</div>
+  `;
+}
+function reportDocument(projId){ const pr=proj(projId);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(pr?pr.name:'Project')} — Status report</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>body{margin:0;background:#eef1f4;padding:24px;font-family:Inter,system-ui,-apple-system,sans-serif}.rpt-sheet{margin:0 auto}${REPORT_CSS}</style></head>
+  <body><div class="rpt-sheet">${buildReportInner(projId)}</div></body></html>`;
+}
+function openReport(){
+  const pr=proj(ui.projectId); if(!pr)return;
+  document.body.classList.add('report-open');
+  document.getElementById('reportRoot').innerHTML=`<div class="rpt-scrim" data-rptscrim><style>${REPORT_CSS}</style>
+    <div class="rpt-toolbar"><button class="rpt-btn2" data-rptclose>Close</button><button class="rpt-btn2" data-rptdownload>Download HTML</button><button class="rpt-btn" data-rptprint>Print / Save PDF</button></div>
+    <div class="rpt-sheet" data-stop>${buildReportInner(ui.projectId)}</div></div>`;
+}
+function closeReport(){ document.getElementById('reportRoot').innerHTML=''; document.body.classList.remove('report-open'); }
+
+/* ===================== modals ===================== */
+function openModal(html){document.getElementById('modalRoot').innerHTML=`<div class="scrim" data-scrim>${html}</div>`;}
+function closeModal(){document.getElementById('modalRoot').innerHTML='';}
+function modalShell(title,body,foot){
+  return `<div class="modal" data-stop><div class="modal-head"><h3>${title}</h3><button class="closex" data-scrim-close>×</button></div><div class="modal-body">${body}</div><div class="modal-foot">${foot}</div></div>`;
+}
+function personModal(p){ p=p||{};
+  return modalShell(p.id?'Edit person':'New person',`
+    <div class="field"><label>Name</label><input id="f_name" value="${esc(p.name||'')}" placeholder="e.g. Jordan Lee"></div>
+    <div class="two">
+      <div class="field"><label>Role</label><input id="f_role" value="${esc(p.role||'')}" placeholder="e.g. Developer"></div>
+      <div class="field"><label>Team</label><input id="f_team" value="${esc(p.team||'')}" placeholder="optional"></div>
+    </div>
+    <div class="field"><label>Skills (comma-separated)</label><input id="f_skills" value="${esc((p.skills||[]).join(', '))}" placeholder="e.g. Oracle, Integrations"></div>
+    <div class="field"><label>Weekly capacity (hours)</label><input id="f_cap" type="number" min="0" step="1" value="${p.capacityHours!=null?p.capacityHours:40}"></div>
+  `,`<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" data-save="person" data-id="${p.id||''}">${p.id?'Save':'Add person'}</button>`);
+}
+function projectModal(p){ p=p||{}; const color=p.color||PALETTE[state.projects.length%PALETTE.length];
+  const sw=PALETTE.map(c=>`<div class="swpick ${c===color?'sel':''}" data-sw="${c}" style="background:${c}"></div>`).join('');
+  const opts=['Active','Planned','On hold','Done'].map(s=>`<option ${p.status===s?'selected':''}>${s}</option>`).join('');
+  return modalShell(p.id?'Edit project':'New project',`
+    <div class="field"><label>Project name</label><input id="f_pname" value="${esc(p.name||'')}" placeholder="e.g. Laserfiche Upgrade"></div>
+    <div class="field"><label>Status</label><select id="f_status">${opts}</select></div>
+    <div class="field"><label>Color</label><div class="swatches" id="f_sw">${sw}</div><input type="hidden" id="f_color" value="${color}"></div>
+  `,`<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" data-save="project" data-id="${p.id||''}">${p.id?'Save':'Add project'}</button>`);
+}
+function allocModal(a){ a=a||{};
+  if(!state.people.length||!state.projects.length){
+    return modalShell('New allocation',`<p style="color:var(--muted);margin:0">You need at least one person and one project first. Add those, then come back to allocate hours.</p>`,`<button class="btn btn-primary" data-scrim-close>Got it</button>`);
+  }
+  const pOpts=state.people.map(p=>`<option value="${p.id}" ${a.personId===p.id?'selected':''}>${esc(p.name)}</option>`).join('');
+  const prOpts=state.projects.map(p=>`<option value="${p.id}" ${a.projectId===p.id?'selected':''}>${esc(p.name)}</option>`).join('');
+  const start=a.startDate||iso(ui.windowStart);
+  const end=a.endDate||iso(addDays(ui.windowStart,(ui.weeks*7)-1));
+  return modalShell(a.id?'Edit allocation':'New allocation',`
+    <div class="field"><label>Person</label><select id="f_person">${pOpts}</select></div>
+    <div class="field"><label>Project</label><select id="f_project">${prOpts}</select></div>
+    <div class="field"><label>Hours per week</label><input id="f_hours" type="number" min="0" step="1" value="${a.hoursPerWeek!=null?a.hoursPerWeek:20}"></div>
+    <div class="two"><div class="field"><label>Start</label><input id="f_start" type="date" value="${start}"></div><div class="field"><label>End</label><input id="f_end" type="date" value="${end}"></div></div>
+  `,`<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" data-save="alloc" data-id="${a.id||''}">${a.id?'Save':'Add allocation'}</button>`);
+}
+function storageBytes(){ try{return new Blob([JSON.stringify(state)]).size;}catch(e){return JSON.stringify(state).length;} }
+function fmtBytes(n){ return n<1024?n+' B': n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(2)+' MB'; }
+function csvCell(v){ v=String(v==null?'':v); return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }
+function settingsModal(){ const s=state.settings;
+  const bytes=storageBytes(), cap=5*1024*1024, pct=Math.min(100,bytes/cap*100);
+  const barColor=pct>85?'var(--over)':pct>60?'var(--near)':'var(--ok)';
+  const eff=state.actuals.length;
+  return modalShell('Settings',`
+    <div class="field"><label>Standard full-time week (hours = 1.0 FTE)</label><input id="s_std" type="number" min="1" step="1" value="${s.stdWeek}"></div>
+    <div class="field"><label>Warning line (%) — cells turn amber at or above this</label><input id="s_warn" type="number" min="1" max="100" step="1" value="${Math.round(s.warnPct*100)}"></div>
+    <p style="font-size:12px;color:var(--muted);margin:0">Settings apply for everyone using this app.</p>
+
+    <div class="set-sec">Data &amp; storage</div>
+    <div class="usage">
+      <div class="usage-top"><span>${fmtBytes(bytes)} of ~5 MB used</span><span style="font-weight:700;color:${barColor}">${pct<10?pct.toFixed(1):Math.round(pct)}%</span></div>
+      <div class="usage-track"><div class="usage-fill" style="width:${Math.max(1.5,pct).toFixed(1)}%;background:${barColor}"></div></div>
+      <div class="usage-counts">${state.people.length} people · ${state.projects.length} projects · ${state.allocations.length} allocations · ${eff} effort log${eff!==1?'s':''}</div>
+    </div>
+    <div class="field"><label>Archive effort logs before this date — downloads a CSV, then removes them to keep things lean</label>
+      <div style="display:flex;gap:8px"><input id="s_archive" type="date" value="${iso(addDays(ui.windowStart,-56))}" style="flex:1"><button class="btn btn-outline" data-archive>Archive &amp; download</button></div>
+    </div>
+  `,`<button class="btn btn-outline" data-scrim-close>Close</button><button class="btn btn-primary" data-save="settings">Save settings</button>`);
+}
+function archiveEffort(){
+  const cut=val('s_archive'); if(!cut)return toast('Pick a cutoff date');
+  const cutoff=parseDate(cut);
+  const old=state.actuals.filter(a=>parseDate(a.week)<cutoff);
+  if(!old.length)return toast('No effort logs before that date');
+  const rows=[['Person','Role','Project','Week (Mon)','Hours']];
+  old.slice().sort((a,b)=>a.week.localeCompare(b.week)).forEach(a=>{ const p=person(a.personId),pr=proj(a.projectId);
+    rows.push([p?p.name:'(deleted)', p?(p.role||''):'', pr?pr.name:'(deleted)', a.week, String(a.hours)]); });
+  const csv=rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
+  const blob=new Blob([csv],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='effort-archive-before-'+cut+'.csv'; a.click();
+  state.actuals=state.actuals.filter(a=>!(parseDate(a.week)<cutoff));
+  persist(); openModal(settingsModal()); toast(`Archived ${old.length} effort log${old.length!==1?'s':''}`);
+}
+function cellModal(personId,weekISO){
+  const p=person(personId), w=parseDate(weekISO);
+  const ids=[]; const add=id=>{if(!ids.includes(id))ids.push(id);};
+  state.allocations.filter(a=>a.personId===personId&&activeInWeek(a,w)).forEach(a=>add(a.projectId));
+  state.actuals.filter(a=>a.personId===personId&&a.week===weekISO).forEach(a=>add(a.projectId));
+  let pT=0,aT=0,rows='';
+  ids.forEach(pid=>{ const pr=proj(pid); const pl=plannedFor(personId,pid,w), ac=getActual(personId,pid,w); pT+=pl; aT+=ac; const d=ac-pl;
+    rows+=`<div class="bd-row"><span class="ptag" style="background:${pr?pr.color:'#888'}">${esc(pr?pr.name:'—')}</span><span class="bd-cmp">plan ${loadStr(pl,1)} · act ${loadStr(ac,1)} <b class="${d>0?'v-over':d<0?'v-under':''}">${signed(d)}</b></span></div>`; });
+  if(!ids.length) rows='<div style="color:var(--muted);font-size:13px">Nothing planned or logged this week.</div>';
+  const cap=p.capacityHours||0;
+  return modalShell(`${esc(p.name)} · week of ${monthDay(w)}`,`
+    <div class="breakdown">${rows}
+      <div class="bd-total"><span>Planned / actual</span><span>${loadStr(pT,1)} / ${loadStr(aT,1)}${aT>cap?' · '+Math.round(aT/cap*100)+'%':''}</span></div>
+    </div>`,
+    `<button class="btn btn-outline" data-logeffort="${personId}|${weekISO}">Log effort</button><button class="btn btn-primary" data-open="alloc">+ Allocate</button>`);
+}
+
+/* ===================== mutations ===================== */
+function savePerson(id){
+  const name=val('f_name').trim(); if(!name)return toast('Name is required');
+  const o={name,role:val('f_role').trim(),team:val('f_team').trim(),skills:val('f_skills').split(',').map(s=>s.trim()).filter(Boolean),capacityHours:Math.max(0,+val('f_cap')||0)};
+  if(id)Object.assign(person(id),o); else state.people.push({id:uid(),...o});
+  done();
+}
+function saveProject(id){
+  const name=val('f_pname').trim(); if(!name)return toast('Project name is required');
+  const o={name,status:val('f_status'),color:val('f_color')};
+  if(id)Object.assign(proj(id),o); else state.projects.push({id:uid(),...o});
+  done();
+}
+function saveAlloc(id){
+  const startDate=val('f_start'),endDate=val('f_end');
+  if(!startDate||!endDate)return toast('Pick a start and end date');
+  if(parseDate(endDate)<parseDate(startDate))return toast('End date is before start date');
+  const o={personId:val('f_person'),projectId:val('f_project'),hoursPerWeek:Math.max(0,+val('f_hours')||0),startDate,endDate};
+  if(id)Object.assign(state.allocations.find(a=>a.id===id),o); else state.allocations.push({id:uid(),...o});
+  done();
+}
+function saveSettings(){
+  state.settings.stdWeek=Math.max(1,+val('s_std')||40);
+  state.settings.warnPct=Math.min(1,Math.max(0.1,(+val('s_warn')||90)/100));
+  done(); toast('Settings saved');
+}
+function done(){closeModal();persist();render();}
+function del(arr,id){const i=arr.findIndex(x=>x.id===id);if(i>-1)arr.splice(i,1);persist();render();}
+
+/* ===================== sample data ===================== */
+function seedSample(){
+  const wk=ui.windowStart;
+  const ppl=[
+    ['Dana Okafor','Project Manager','Delivery',['Stakeholder mgmt','Planning'],40],
+    ['Marcus Reyes','Senior Developer','Engineering',['Java','APIs','Integrations'],40],
+    ['Priya Sharma','Business Analyst','Delivery',['Requirements','UAT','Process design'],32],
+    ['Tom Becker','QA Lead','Quality',['Testing','Automation'],40],
+    ['Lena Vasquez','Developer','Engineering',['Front-end','APIs','Databases'],40],
+    ['Sam Whitfield','Data Analyst','Analytics',['SQL','Analytics','Reporting'],24],
+  ].map(([name,role,team,skills,capacityHours])=>({id:uid(),name,role,team,skills,capacityHours}));
+  const prj=[
+    ['Customer Portal Redesign','Active'],['ERP Upgrade','Active'],['Data Warehouse Migration','Planned'],
+    ['Mobile App Launch','Active'],['Network Refresh','On hold'],['CRM Rollout','Active'],
+  ].map(([name,status],i)=>({id:uid(),name,status,color:PALETTE[i%PALETTE.length]}));
+  const A=(pi,pri,h,o,d)=>({id:uid(),personId:ppl[pi].id,projectId:prj[pri].id,hoursPerWeek:h,startDate:iso(addDays(wk,o*7)),endDate:iso(addDays(wk,(d*7)-1))});
+  const allocs=[
+    A(0,0,16,0,8),A(0,1,12,0,6),A(0,3,14,2,8),
+    A(1,0,24,0,5),A(1,1,20,1,8),
+    A(2,0,18,0,8),A(2,2,16,3,8),
+    A(3,0,20,0,6),A(3,3,18,0,8),
+    A(4,1,22,0,8),A(4,3,20,2,7),
+    A(5,4,10,0,4),A(5,3,8,0,8),
+  ];
+  // actuals for the first 4 weeks, varying from plan to show comparison
+  const actuals=[]; const factors=[0.85,1.1,1.25,0.7,1.0,0.9];
+  for(let wi=0;wi<4;wi++){ const w=addDays(wk,wi*7);
+    ppl.forEach((p,ix)=>{ allocs.filter(a=>a.personId===p.id&&activeInWeek(a,w)).forEach((a,j)=>{
+      const f=factors[(wi+ix+j)%factors.length]; const hrs=Math.max(0,Math.round(a.hoursPerWeek*f));
+      if(hrs>0) actuals.push({id:uid(),personId:p.id,projectId:a.projectId,week:iso(w),hours:hrs});
+    }); });
+  }
+  prj[0].scope='Redesign the customer-facing web portal with a modern UI, single sign-on, and self-service account management. Out of scope: back-office admin tools and a native mobile app.';
+  prj[0].updates=[
+    {id:uid(),date:iso(addDays(wk,-3)),status:'Amber',text:'Design system complete and build underway. SSO integration slipping a few days pending an identity-provider service account.'},
+    {id:uid(),date:iso(addDays(wk,-17)),status:'Green',text:'Kickoff complete, requirements baselined, environments requested.'}
+  ];
+  prj[0].raid=[
+    {id:uid(),type:'Risk',title:'SSO integration regression',detail:'New sign-on flow may disrupt existing account access; needs a full regression pass.',owner:'Marcus Reyes',severity:'High',status:'Mitigating',due:iso(addDays(wk,14))},
+    {id:uid(),type:'Assumption',title:'Third-party API limits are sufficient',detail:'Assumes current vendor rate limits cover projected portal traffic at launch.',owner:'Lena Vasquez',severity:'Low',status:'Monitoring',due:''},
+    {id:uid(),type:'Dependency',title:'Identity-provider service account',detail:'Provisioned account required before SSO testing can begin.',owner:'Priya Sharma',severity:'Medium',status:'Open',due:iso(addDays(wk,7))}
+  ];
+  prj[1].scope='Upgrade the ERP platform to the current release, including module regression testing and end-user UAT. Out of scope: net-new module implementations.';
+  prj[1].updates=[{id:uid(),date:iso(addDays(wk,-2)),status:'Green',text:'On track. Requirements signed off; build started this sprint.'}];
+  prj[1].raid=[{id:uid(),type:'Issue',title:'Summary report misaligns in PDF export',detail:'Layout breaks when exported to PDF; affects UAT sign-off.',owner:'Tom Becker',severity:'Low',status:'Open',due:''}];
+  state.people=ppl;state.projects=prj;state.allocations=allocs;state.actuals=actuals;
+}
+function loadSample(){ seedSample(); persist(); render(); toast('Sample data loaded'); }
+function importJson(){
+  const inp=document.createElement('input');
+  inp.type='file'; inp.accept='.json,application/json';
+  inp.onchange=()=>{
+    const file=inp.files&&inp.files[0]; if(!file)return;
+    const reader=new FileReader();
+    reader.onload=()=>{
+      let d;
+      try{ d=JSON.parse(reader.result); }catch(e){ return toast('That file isn’t valid JSON'); }
+      if(!d || typeof d!=='object' || (!Array.isArray(d.people)&&!Array.isArray(d.projects)&&!Array.isArray(d.allocations))){
+        return toast('That doesn’t look like a Capacity export');
+      }
+      const summary=`${(d.people||[]).length} people, ${(d.projects||[]).length} projects, ${(d.allocations||[]).length} allocations, ${(d.actuals||[]).length} effort logs`;
+      if(!confirm(`Import ${summary}?\n\nThis replaces ALL current data in this app.`)) return;
+      applyData(d);
+      // reset view context that may reference ids from the old dataset
+      ui.projectId=''; if(ui.tab==='project') ui.tab='projects';
+      ui.effortPerson=''; ui.effortExtra=[];
+      ui.filters={role:'',team:'',skill:''};
+      ui.allocFilters={person:'',project:'',minLoad:'',period:''};
+      persist(); render(); toast('Data imported');
+    };
+    reader.onerror=()=>toast('Couldn’t read that file');
+    reader.readAsText(file);
+  };
+  inp.click();
+}
+
+/* ===================== helpers ===================== */
+function val(id){const el=document.getElementById(id);return el?el.value:'';}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+let toastT=null;
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2200);}
+
+/* ===================== events ===================== */
+document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(b){ui.tab=b.dataset.tab;render();}});
+document.getElementById('primaryAdd').addEventListener('click',()=>{
+  if(ui.tab==='people')openModal(personModal());
+  else if(ui.tab==='projects')openModal(projectModal());
+  else if(ui.tab==='project')openModal(allocModal({projectId:ui.projectId}));
+  else openModal(allocModal());
+});
+const menuBtn=document.getElementById('menuBtn'),menu=document.getElementById('menu');
+menuBtn.addEventListener('click',e=>{e.stopPropagation();menu.style.display=menu.style.display==='none'?'block':'none';});
+document.addEventListener('click',()=>{menu.style.display='none';});
+menu.addEventListener('click',e=>{
+  e.stopPropagation();const act=e.target.dataset.act;if(!act)return;menu.style.display='none';
+  if(act==='settings')openModal(settingsModal());
+  else if(act==='sample')loadSample();
+  else if(act==='clear'){if(confirm('Clear all people, projects, allocations and effort for everyone using this app?')){state.people=[];state.projects=[];state.allocations=[];state.actuals=[];persist();render();toast('All data cleared');}}
+  else if(act==='export'){const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='capacity-data.json';a.click();}
+  else if(act==='import'){importJson();}
+});
+
+document.body.addEventListener('change',e=>{
+  const f=e.target.closest('[data-filter]'); if(f){ui.filters[f.dataset.filter]=f.value;render();return;}
+  const ep=e.target.closest('[data-effperson]'); if(ep){ui.effortPerson=ep.value;ui.effortExtra=[];render();return;}
+  const ap=e.target.closest('[data-addeffproj]'); if(ap&&ap.value){ui.effortExtra=[...(ui.effortExtra||[]),ap.value];render();return;}
+  const al=e.target.closest('[data-allocfilter]'); if(al){ui.allocFilters[al.dataset.allocfilter]=al.value;render();return;}
+});
+
+document.body.addEventListener('click',e=>{
+  const t=e.target;
+  const seg=t.closest('[data-unit]'); if(seg){ui.unit=seg.dataset.unit;render();return;}
+  const gm=t.closest('[data-grid]'); if(gm){ui.gridMode=gm.dataset.grid;render();return;}
+  const pg=t.closest('[data-projgrid]'); if(pg){ui.projGridMode=pg.dataset.projgrid;render();return;}
+  const opj=t.closest('[data-openproject]'); if(opj){ui.tab='project';ui.projectId=opj.dataset.openproject;ui.projGridMode='planned';render();return;}
+  if(t.closest('[data-backprojects]')){ui.tab='projects';render();return;}
+  const aso=t.closest('[data-allocsort]'); if(aso){const k=aso.dataset.allocsort;if(ui.allocSort.key===k)ui.allocSort.dir=ui.allocSort.dir==='asc'?'desc':'asc';else{ui.allocSort.key=k;ui.allocSort.dir=k==='start'?'desc':'asc';}render();return;}
+  if(t.closest('[data-allocclear]')){ui.allocFilters={person:'',project:'',minLoad:'',period:''};render();return;}
+  if(t.closest('[data-archive]')){archiveEffort();return;}
+  const nav=t.closest('[data-nav]');
+  if(nav){const d=nav.dataset.nav;ui.windowStart=d==='prev'?addDays(ui.windowStart,-ui.weeks*7):d==='next'?addDays(ui.windowStart,ui.weeks*7):mondayOf(new Date());render();return;}
+  const en=t.closest('[data-effnav]');
+  if(en){const d=en.dataset.effnav;ui.effortWeek=d==='prev'?addDays(ui.effortWeek,-7):d==='next'?addDays(ui.effortWeek,7):mondayOf(new Date());ui.effortExtra=[];render();return;}
+  if(t.closest('[data-saveeffort]')){saveEffort();return;}
+  if(t.closest('[data-clearfilter]')){ui.filters={role:'',team:'',skill:''};render();return;}
+  const le=t.closest('[data-logeffort]');
+  if(le){const[pid,wk]=le.dataset.logeffort.split('|');ui.tab='effort';ui.effortPerson=pid;ui.effortWeek=parseDate(wk);ui.effortExtra=[];closeModal();render();return;}
+  const open=t.closest('[data-open]');
+  if(open){const k=open.dataset.open;openModal(k==='person'?personModal():k==='project'?projectModal():allocModal());return;}
+  if(t.dataset.act==='sample'){loadSample();return;}
+  const rb=t.closest('[data-rebalance]');
+  if(rb){const[pid,prj,h,wk]=rb.dataset.rebalance.split('|');openModal(allocModal({personId:pid,projectId:prj,hoursPerWeek:+h,startDate:wk,endDate:iso(addDays(parseDate(wk),6))}));return;}
+  const cell=t.closest('[data-cell]');
+  if(cell){const[pid,w]=cell.dataset.cell.split('|');openModal(cellModal(pid,w));return;}
+  if(t.dataset.editPerson){openModal(personModal(person(t.dataset.editPerson)));return;}
+  if(t.dataset.editProject){openModal(projectModal(proj(t.dataset.editProject)));return;}
+  if(t.dataset.editAlloc){openModal(allocModal(state.allocations.find(a=>a.id===t.dataset.editAlloc)));return;}
+  if(t.dataset.delPerson){if(confirm('Delete this person, their allocations and effort?')){state.allocations=state.allocations.filter(a=>a.personId!==t.dataset.delPerson);state.actuals=state.actuals.filter(a=>a.personId!==t.dataset.delPerson);del(state.people,t.dataset.delPerson);}return;}
+  if(t.dataset.delProject){if(confirm('Delete this project, its allocations and effort?')){state.allocations=state.allocations.filter(a=>a.projectId!==t.dataset.delProject);state.actuals=state.actuals.filter(a=>a.projectId!==t.dataset.delProject);del(state.projects,t.dataset.delProject);}return;}
+  if(t.dataset.delAlloc){del(state.allocations,t.dataset.delAlloc);return;}
+  // project governance
+  if(t.closest('[data-report]')){openReport();return;}
+  if(t.closest('[data-edit-scope]')){openModal(scopeModal());return;}
+  if(t.closest('[data-add-update]')){openModal(updateModal());return;}
+  if(t.dataset.editUpdate){const pr=proj(ui.projectId);openModal(updateModal((pr.updates||[]).find(u=>u.id===t.dataset.editUpdate)));return;}
+  if(t.dataset.delUpdate){const pr=proj(ui.projectId);if(confirm('Delete this status update?')){pr.updates=(pr.updates||[]).filter(u=>u.id!==t.dataset.delUpdate);persist();render();}return;}
+  if(t.closest('[data-add-raid]')){openModal(raidModal());return;}
+  if(t.dataset.editRaid){const pr=proj(ui.projectId);openModal(raidModal((pr.raid||[]).find(x=>x.id===t.dataset.editRaid)));return;}
+  if(t.dataset.delRaid){const pr=proj(ui.projectId);if(confirm('Delete this item?')){pr.raid=(pr.raid||[]).filter(x=>x.id!==t.dataset.delRaid);persist();render();}return;}
+  // report controls
+  if(t.closest('[data-rptclose]')){closeReport();return;}
+  if(t.closest('[data-rptprint]')){window.print();return;}
+  if(t.closest('[data-rptdownload]')){const pr=proj(ui.projectId);const blob=new Blob([reportDocument(ui.projectId)],{type:'text/html'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=((pr&&pr.name)||'project').replace(/[^\w.-]+/g,'_')+'-status-report.html';a.click();return;}
+  if(t.dataset.rptscrim!==undefined&&!t.closest('.rpt-sheet')){closeReport();return;}
+  const sw=t.closest('[data-sw]');
+  if(sw){document.querySelectorAll('#f_sw .swpick').forEach(x=>x.classList.remove('sel'));sw.classList.add('sel');document.getElementById('f_color').value=sw.dataset.sw;return;}
+  const save=t.closest('[data-save]');
+  if(save){const k=save.dataset.save,id=save.dataset.id||null;if(k==='person')savePerson(id);else if(k==='project')saveProject(id);else if(k==='settings')saveSettings();else if(k==='scope')saveScope();else if(k==='update')saveUpdate(id);else if(k==='raid')saveRaid(id);else saveAlloc(id);return;}
+  if(t.dataset.scrimClose!==undefined){closeModal();return;}
+  if(t.dataset.scrim!==undefined&&!t.closest('[data-stop]')){closeModal();return;}
+});
+
+/* ===================== boot ===================== */
+(async function(){
+  await loadState(); render();
+})();
+</script>
+</body>
+</html>
