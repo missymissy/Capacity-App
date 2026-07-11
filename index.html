@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <style>
   :root{
     --ink:#151a23; --ink-2:#222a36;
@@ -293,6 +294,7 @@
     </nav>
     <div class="spacer"></div>
     <button class="btn btn-primary" id="primaryAdd">+ New</button>
+    <button class="btn btn-outline" id="authBtn" title="Sign in to sync with your team">Sign in</button>
     <div class="menu-wrap">
       <button class="icon-btn" id="menuBtn" title="More">⋯</button>
       <div class="menu" id="menu" style="display:none">
@@ -345,8 +347,9 @@ async function loadState(){
 }
 function updateStoreNote(){
   const el=document.getElementById('storeNote'); if(!el)return;
-  el.textContent = backend==='claude' ? 'Changes save automatically and are shared with everyone who opens this app.'
-    : backend==='local' ? 'Changes save automatically in this browser. Use the menu to load fresh sample data or clear it.'
+  el.textContent = backend==='supabase' ? 'Signed in — changes sync live with everyone in '+(orgName||'your organization')+'.'
+    : backend==='claude' ? 'Changes save automatically and are shared with everyone who opens this app.'
+    : backend==='local' ? 'Changes save automatically in this browser. Sign in to sync with your team.'
     : 'Storage unavailable here — changes last only for this session.';
 }
 let saveTimer=null;
@@ -354,11 +357,212 @@ async function persist(){
   if(backend==='memory') return;
   clearTimeout(saveTimer);
   saveTimer=setTimeout(async()=>{
+    saveTimer=null;
     try{
-      if(backend==='claude') await window.storage.set(KEY,JSON.stringify(state),SHARED);
+      if(backend==='supabase') await syncSupabase();
+      else if(backend==='claude') await window.storage.set(KEY,JSON.stringify(state),SHARED);
       else if(backend==='local') localStorage.setItem(KEY,JSON.stringify(state));
     }catch(e){ console.error(e); }
   },120);
+}
+
+/* ===================== supabase backend (multi-user, live sync) ===================== */
+const SUPA_URL='https://brlqkwrlzmmhjrwxvjnc.supabase.co';
+const SUPA_KEY='sb_publishable_LIGHOLVPQNig-fVjmtTkjg_1QBhYKfI';
+let supa=null, session=null, orgId=null, orgName='', myRole='member';
+let lastSynced=null, syncing=false, rtChannel=null, refetchT=null;
+
+function supaInit(){
+  if(!supa && window.supabase && window.supabase.createClient){
+    supa=window.supabase.createClient(SUPA_URL,SUPA_KEY);
+    supa.auth.onAuthStateChange(ev=>{ if(ev==='SIGNED_OUT') location.reload(); });
+  }
+  return !!supa;
+}
+
+async function boot(){
+  let entered=false;
+  if(supaInit()){
+    try{ const r=await supa.auth.getSession(); session=r.data.session||null; }catch(e){ session=null; }
+    if(session) entered=await enterOrg();
+  }
+  if(!entered) await loadState();
+  updateAuthBtn(); updateStoreNote(); render();
+}
+
+// Returns true once org data is loaded; false = fall back to demo mode.
+async function enterOrg(){
+  const m=await supa.from('org_members').select('org_id, role, organizations(name,std_week,warn_pct)').limit(1);
+  if(m.error){ console.error(m.error); toast('Couldn’t reach the sync service — working offline'); return false; }
+  if(m.data && m.data.length){
+    const row=m.data[0];
+    orgId=row.org_id; myRole=row.role; orgName=(row.organizations&&row.organizations.name)||'';
+    backend='supabase';
+    applySettingsRow(row.organizations);
+    await fetchAll(); subscribeRealtime(); updateAuthBtn(); updateStoreNote();
+    return true;
+  }
+  // No org yet — a pending invite for this email?
+  const inv=await supa.from('invites').select('id').is('accepted_at',null).limit(1);
+  if(inv.data && inv.data.length){
+    const r=await supa.rpc('accept_invite',{p_invite_id:inv.data[0].id});
+    if(!r.error){ toast('Invite accepted — welcome aboard'); return enterOrg(); }
+    console.error(r.error); toast('Couldn’t accept your invite');
+  }
+  openModal(createOrgModal());
+  return false;
+}
+
+function applySettingsRow(o){ if(!o)return; state.settings.stdWeek=+o.std_week||40; state.settings.warnPct=+o.warn_pct||0.9; }
+
+async function fetchAll(){
+  const q=(tb,cols)=>supa.from(tb).select(cols).eq('org_id',orgId);
+  const [pe,pr,su,ra,al,ef]=await Promise.all([
+    q('people','id,name,role,team,skills,capacity_hours'),
+    q('projects','id,name,status,color,scope'),
+    q('status_updates','id,project_id,date,status,text'),
+    q('raid_items','id,project_id,type,title,detail,owner,severity,status,due'),
+    q('allocations','id,person_id,project_id,hours_per_week,start_date,end_date'),
+    q('effort_logs','id,person_id,project_id,week,hours')
+  ]);
+  const bad=[pe,pr,su,ra,al,ef].find(r=>r.error);
+  if(bad){ console.error(bad.error); toast('Couldn’t load team data'); return; }
+  state.people=(pe.data||[]).map(r=>({id:r.id,name:r.name,role:r.role||'',team:r.team||'',skills:r.skills||[],capacityHours:+r.capacity_hours||0}));
+  state.projects=(pr.data||[]).map(r=>({id:r.id,name:r.name,status:r.status||'',color:r.color||PALETTE[0],scope:r.scope||'',updates:[],raid:[]}));
+  const byId={}; state.projects.forEach(p=>byId[p.id]=p);
+  (su.data||[]).forEach(r=>{const p=byId[r.project_id];if(p)p.updates.push({id:r.id,date:r.date||'',status:r.status||'',text:r.text||''});});
+  (ra.data||[]).forEach(r=>{const p=byId[r.project_id];if(p)p.raid.push({id:r.id,type:r.type,title:r.title,detail:r.detail||'',owner:r.owner||'',severity:r.severity||'',status:r.status||'',due:r.due||''});});
+  state.projects.forEach(p=>p.updates.sort((a,b)=>String(b.date).localeCompare(String(a.date))));
+  state.allocations=(al.data||[]).map(r=>({id:r.id,personId:r.person_id,projectId:r.project_id,hoursPerWeek:+r.hours_per_week||0,startDate:r.start_date||'',endDate:r.end_date||''}));
+  state.actuals=(ef.data||[]).map(r=>({id:r.id,personId:r.person_id,projectId:r.project_id,week:r.week,hours:+r.hours||0}));
+  lastSynced=flatten();
+}
+
+// Flatten nested app state into row maps matching the relational schema.
+function flatten(){
+  const t={people:{},projects:{},status_updates:{},raid_items:{},allocations:{},effort_logs:{},
+           _settings:{std_week:state.settings.stdWeek,warn_pct:state.settings.warnPct}};
+  state.people.forEach(p=>t.people[p.id]={id:p.id,org_id:orgId,name:p.name,role:p.role||null,team:p.team||null,skills:p.skills||[],capacity_hours:p.capacityHours||0});
+  state.projects.forEach(p=>{
+    t.projects[p.id]={id:p.id,org_id:orgId,name:p.name,status:p.status||null,color:p.color||null,scope:p.scope||null};
+    (p.updates||[]).forEach(u=>t.status_updates[u.id]={id:u.id,org_id:orgId,project_id:p.id,date:u.date||null,status:u.status||null,text:u.text||null});
+    (p.raid||[]).forEach(r=>t.raid_items[r.id]={id:r.id,org_id:orgId,project_id:p.id,type:r.type,title:r.title,detail:r.detail||null,owner:r.owner||null,severity:r.severity||null,status:r.status||null,due:r.due||null});
+  });
+  state.allocations.forEach(a=>t.allocations[a.id]={id:a.id,org_id:orgId,person_id:a.personId,project_id:a.projectId,hours_per_week:a.hoursPerWeek||0,start_date:a.startDate||null,end_date:a.endDate||null});
+  state.actuals.forEach(a=>t.effort_logs[a.id]={id:a.id,org_id:orgId,person_id:a.personId,project_id:a.projectId,week:a.week,hours:a.hours||0});
+  return t;
+}
+
+// Diff current state against the last-synced snapshot; write only what changed.
+async function syncSupabase(){
+  if(!orgId||syncing) return;
+  syncing=true;
+  try{
+    const cur=flatten(), prev=lastSynced||{};
+    const order=['people','projects','status_updates','raid_items','allocations','effort_logs'];
+    for(const tb of [...order].reverse()){
+      const gone=Object.keys(prev[tb]||{}).filter(id=>!cur[tb][id]);
+      if(gone.length){ const r=await supa.from(tb).delete().in('id',gone); if(r.error)throw r.error; }
+    }
+    for(const tb of order){
+      const p=prev[tb]||{};
+      const rows=Object.values(cur[tb]).filter(row=>JSON.stringify(row)!==JSON.stringify(p[row.id]));
+      if(rows.length){ const r=await supa.from(tb).upsert(rows); if(r.error)throw r.error; }
+    }
+    if(JSON.stringify(cur._settings)!==JSON.stringify(prev._settings)){
+      const r=await supa.from('organizations').update(cur._settings).eq('id',orgId); if(r.error)throw r.error;
+    }
+    lastSynced=cur;
+  }catch(e){ console.error(e); toast('Sync failed — will retry on your next change'); }
+  finally{ syncing=false; }
+}
+
+function subscribeRealtime(){
+  if(rtChannel)return;
+  rtChannel=supa.channel('org-'+orgId);
+  ['people','projects','status_updates','raid_items','allocations','effort_logs'].forEach(tb=>{
+    rtChannel.on('postgres_changes',{event:'*',schema:'public',table:tb,filter:'org_id=eq.'+orgId},scheduleRefetch);
+  });
+  rtChannel.on('postgres_changes',{event:'UPDATE',schema:'public',table:'organizations',filter:'id=eq.'+orgId},scheduleRefetch);
+  rtChannel.subscribe();
+}
+function scheduleRefetch(){
+  clearTimeout(refetchT);
+  refetchT=setTimeout(async()=>{
+    if(syncing||saveTimer) return scheduleRefetch(); // local changes in flight — wait
+    await fetchAll(); render();
+  },700);
+}
+
+/* ---------- auth UI ---------- */
+function updateAuthBtn(){
+  const b=document.getElementById('authBtn'); if(!b)return;
+  if(session){ b.textContent=orgName||'Account'; b.title='Signed in as '+session.user.email; }
+  else { b.textContent='Sign in'; b.title='Sign in to sync with your team'; }
+}
+function authModal(mode){
+  mode=mode||'signin';
+  const other=mode==='signin'?'signup':'signin';
+  return modalShell(mode==='signin'?'Sign in':'Create account',`
+    <div class="field"><label>Email</label><input id="a_email" type="email" autocomplete="email"></div>
+    <div class="field"><label>Password</label><input id="a_pass" type="password" autocomplete="${mode==='signin'?'current-password':'new-password'}"></div>
+    <p style="font-size:12px;color:var(--muted);margin:0">${mode==='signin'?'No account yet?':'Already have an account?'} <a href="#" data-auth="show-${other}">${other==='signup'?'Create one':'Sign in instead'}</a></p>
+  `,`<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" data-auth="${mode}">${mode==='signin'?'Sign in':'Create account'}</button>`);
+}
+function createOrgModal(){
+  return modalShell('Set up your team',`
+    <div class="field"><label>Organization name</label><input id="a_org" placeholder="e.g. Acme IT PMO"></div>
+    <p style="font-size:12px;color:var(--muted);margin:0">You’ll be the admin. Invite teammates afterwards from the account menu — until then the app stays in demo mode.</p>
+  `,`<button class="btn btn-outline" data-scrim-close>Not now</button><button class="btn btn-primary" data-auth="createorg">Create organization</button>`);
+}
+function accountModal(){
+  return modalShell('Account',`
+    <div class="field"><label>Signed in as</label><div style="font-size:13.5px">${esc(session.user.email)}</div></div>
+    ${orgId?`<div class="field"><label>Organization</label><div style="font-size:13.5px">${esc(orgName)}</div></div>
+    <div class="field"><label>Invite a teammate — they sign up with this email and join automatically</label>
+      <div style="display:flex;gap:8px"><input id="a_invite" type="email" placeholder="teammate@company.com" style="flex:1"><button class="btn btn-outline" data-auth="invite">Invite</button></div>
+    </div>`:`<p style="font-size:13px;color:var(--muted)">No organization yet.</p><button class="btn btn-primary" data-auth="show-createorg">Set up your team</button>`}
+  `,`<button class="btn btn-outline" data-auth="signout">Sign out</button><button class="btn btn-primary" data-scrim-close>Close</button>`);
+}
+async function authAction(act){
+  if(act==='show-signin') return openModal(authModal('signin'));
+  if(act==='show-signup') return openModal(authModal('signup'));
+  if(act==='show-createorg') return openModal(createOrgModal());
+  if(act==='signout'){ await supa.auth.signOut(); return; } // onAuthStateChange reloads the page
+  if(act==='signin'||act==='signup'){
+    const email=val('a_email').trim(), password=val('a_pass');
+    if(!email||!password) return toast('Enter email and password');
+    if(act==='signup'){
+      const r=await supa.auth.signUp({email,password});
+      if(r.error) return toast(r.error.message);
+      if(!r.data.session) return toast('Check your email to confirm your account, then sign in.');
+      session=r.data.session;
+    }else{
+      const r=await supa.auth.signInWithPassword({email,password});
+      if(r.error) return toast(r.error.message);
+      session=r.data.session;
+    }
+    closeModal(); toast('Signed in');
+    const entered=await enterOrg();
+    updateAuthBtn(); updateStoreNote(); if(entered)render();
+    return;
+  }
+  if(act==='createorg'){
+    const name=val('a_org').trim(); if(!name) return toast('Give your organization a name');
+    const r=await supa.rpc('create_organization',{org_name:name});
+    if(r.error) return toast(r.error.message);
+    closeModal(); toast('Organization created');
+    await enterOrg(); updateAuthBtn(); updateStoreNote(); render();
+    return;
+  }
+  if(act==='invite'){
+    const email=val('a_invite').trim(); if(!email) return toast('Enter an email address');
+    const r=await supa.from('invites').insert({org_id:orgId,email,invited_by:session.user.id});
+    if(r.error) return toast(r.error.message);
+    toast('Invited — ask them to sign up with '+email);
+    const el=document.getElementById('a_invite'); if(el)el.value='';
+    return;
+  }
 }
 
 /* ===================== date helpers ===================== */
@@ -1308,8 +1512,14 @@ document.body.addEventListener('change',e=>{
   const al=e.target.closest('[data-allocfilter]'); if(al){ui.allocFilters[al.dataset.allocfilter]=al.value;render();return;}
 });
 
+document.getElementById('authBtn').addEventListener('click',()=>{
+  if(!supaInit()) return toast('Sync service unavailable right now');
+  openModal(session?accountModal():authModal('signin'));
+});
+
 document.body.addEventListener('click',e=>{
   const t=e.target;
+  const au=t.closest('[data-auth]'); if(au){e.preventDefault();authAction(au.dataset.auth);return;}
   const seg=t.closest('[data-unit]'); if(seg){ui.unit=seg.dataset.unit;render();return;}
   const gm=t.closest('[data-grid]'); if(gm){ui.gridMode=gm.dataset.grid;render();return;}
   const pg=t.closest('[data-projgrid]'); if(pg){ui.projGridMode=pg.dataset.projgrid;render();return;}
@@ -1363,7 +1573,7 @@ document.body.addEventListener('click',e=>{
 
 /* ===================== boot ===================== */
 (async function(){
-  await loadState(); render();
+  await boot();
 })();
 </script>
 </body>
