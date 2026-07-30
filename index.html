@@ -122,6 +122,8 @@
   .c-vover{background:var(--over-bg);color:var(--over)}
   .c-vunder{background:var(--under-bg);color:var(--under)}
   .c-vok{background:var(--ok-bg);color:var(--ok)}
+  .cellbtn.blocked{background:repeating-linear-gradient(45deg,#f0f0f0,#f0f0f0 8px,#e0e0e0 8px,#e0e0e0 10px)!important;color:var(--muted)!important;opacity:0.8;position:relative;border:1px solid #ddd}
+  .cellbtn.blocked::after{content:'🚫';position:absolute;font-size:9px;top:2px;right:2px;background:#fff;border-radius:50%;width:14px;height:14px;display:flex;align-items:center;justify-content:center}
   .legend{display:flex;gap:16px;align-items:center;padding:11px 16px;border-top:1px solid var(--line-2);flex-wrap:wrap}
   .legend span{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted)}
   .swatch{width:12px;height:12px;border-radius:3px;display:inline-block;border:1px solid rgba(0,0,0,.06)}
@@ -207,7 +209,7 @@
   .modal{background:#fff;border-radius:14px;width:100%;max-width:460px;box-shadow:0 24px 64px rgba(0,0,0,.3);overflow:hidden}
   .modal-head{padding:18px 20px;border-bottom:1px solid var(--line-2);display:flex;align-items:center;justify-content:space-between}
   .modal-head h3{font-family:var(--mono);font-size:17px}
-  .modal-body{padding:18px 20px;display:grid;gap:14px}
+  .modal-body{padding:18px 20px;display:grid;gap:14px;max-height:60vh;overflow-y:auto}
   .modal-foot{padding:14px 20px;border-top:1px solid var(--line-2);display:flex;justify-content:flex-end;gap:9px}
   .field{display:grid;gap:5px}
   .field label{font-size:12px;font-weight:600;color:var(--muted)}
@@ -257,6 +259,17 @@
   .s-Monitoring,.s-Mitigating{color:var(--near);font-weight:600}
   .s-Closed{color:var(--muted)}
 
+  /* risk badges */
+  .risk-Low,.risk-Medium,.risk-High,.risk-Critical{border:0;font-weight:600;padding:6px 12px;border-radius:20px;font-size:11.5px;cursor:pointer;font-family:inherit;transition:all 0.2s}
+  .risk-Low{background:#e4f4f0;color:var(--ok)}
+  .risk-Low:hover{background:#d4ede7;box-shadow:0 2px 8px rgba(15,118,110,.15)}
+  .risk-Medium{background:#fcf0dd;color:var(--near)}
+  .risk-Medium:hover{background:#fae5cc;box-shadow:0 2px 8px rgba(180,83,9,.15)}
+  .risk-High{background:#fde2e4;color:#d1495d}
+  .risk-High:hover{background:#fcccd0;box-shadow:0 2px 8px rgba(209,73,93,.15)}
+  .risk-Critical{background:var(--over-bg);color:var(--over)}
+  .risk-Critical:hover{background:#fad4d4;box-shadow:0 2px 8px rgba(185,28,28,.15)}
+
   /* co-brand footer */
   .cobrand{max-width:1400px;margin:8px auto 0;padding:18px;display:flex;align-items:center;justify-content:center;gap:16px;border-top:1px solid var(--line);flex-wrap:wrap}
   .cobrand img{height:40px;width:auto;background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 11px}
@@ -291,6 +304,7 @@
       <button class="tab" data-tab="effort">Effort</button>
       <button class="tab" data-tab="people">People</button>
       <button class="tab" data-tab="projects">Projects</button>
+      <button class="tab" data-tab="portfolios">Portfolios</button>
     </nav>
     <div class="spacer"></div>
     <button class="btn btn-primary" id="primaryAdd">+ New</button>
@@ -323,7 +337,7 @@ const PALETTE=['#4338ca','#0f766e','#b45309','#be185d','#0369a1','#7c3aed','#158
 let state={people:[],projects:[],allocations:[],actuals:[],settings:{stdWeek:40,warnPct:0.9}};
 let ui={tab:'capacity',windowStart:mondayOf(new Date()),weeks:8,unit:'hours',gridMode:'planned',
         filters:{role:'',team:'',skill:'',supervisor:'',portfolio:''},effortWeek:mondayOf(new Date()),effortPerson:'',effortExtra:[],
-        projectId:'',projGridMode:'planned',
+        projectId:'',projGridMode:'planned',portfolioId:'',personId:'',editPersonId:'',
         allocFilters:{person:'',project:'',minLoad:'',period:''},allocSort:{key:'start',dir:'desc'}};
 const uid=()=> (crypto.randomUUID?crypto.randomUUID():'id'+Math.random().toString(36).slice(2)+Date.now().toString(36));
 
@@ -418,7 +432,7 @@ function applySettingsRow(o){ if(!o)return; state.settings.stdWeek=+o.std_week||
 async function fetchAll(){
   const q=(tb,cols)=>supa.from(tb).select(cols).eq('org_id',orgId);
   const [pe,pr,su,ra,al,ef]=await Promise.all([
-    q('people','id,name,role,team,skills,capacity_hours,supervisor_id'),
+    q('people','id,name,role,team,skills,capacity_hours,supervisor_id,blockers'),
     q('projects','id,name,status,color,scope,portfolio'),
     q('status_updates','id,project_id,date,status,text'),
     q('raid_items','id,project_id,type,title,detail,owner,severity,status,due'),
@@ -427,7 +441,7 @@ async function fetchAll(){
   ]);
   const bad=[pe,pr,su,ra,al,ef].find(r=>r.error);
   if(bad){ console.error(bad.error); toast('Couldn’t load team data'); return; }
-  state.people=(pe.data||[]).map(r=>({id:r.id,name:r.name,role:r.role||'',team:r.team||'',skills:r.skills||[],capacityHours:+r.capacity_hours||0,supervisorId:r.supervisor_id||null}));
+  state.people=(pe.data||[]).map(r=>({id:r.id,name:r.name,role:r.role||'',team:r.team||'',skills:r.skills||[],capacityHours:+r.capacity_hours||0,supervisorId:r.supervisor_id||null,blockers:r.blockers||[]}));
   state.projects=(pr.data||[]).map(r=>({id:r.id,name:r.name,status:r.status||'',color:r.color||PALETTE[0],scope:r.scope||'',portfolio:r.portfolio||'',updates:[],raid:[]}));
   const byId={}; state.projects.forEach(p=>byId[p.id]=p);
   (su.data||[]).forEach(r=>{const p=byId[r.project_id];if(p)p.updates.push({id:r.id,date:r.date||'',status:r.status||'',text:r.text||''});});
@@ -442,7 +456,7 @@ async function fetchAll(){
 function flatten(){
   const t={people:{},projects:{},status_updates:{},raid_items:{},allocations:{},effort_logs:{},
            _settings:{std_week:state.settings.stdWeek,warn_pct:state.settings.warnPct}};
-  state.people.forEach(p=>t.people[p.id]={id:p.id,org_id:orgId,name:p.name,role:p.role||null,team:p.team||null,skills:p.skills||[],capacity_hours:p.capacityHours||0,supervisor_id:p.supervisorId||null});
+  state.people.forEach(p=>t.people[p.id]={id:p.id,org_id:orgId,name:p.name,role:p.role||null,team:p.team||null,skills:p.skills||[],capacity_hours:p.capacityHours||0,supervisor_id:p.supervisorId||null,blockers:p.blockers||[]});
   state.projects.forEach(p=>{
     t.projects[p.id]={id:p.id,org_id:orgId,name:p.name,status:p.status||null,color:p.color||null,scope:p.scope||null,portfolio:p.portfolio||null};
     (p.updates||[]).forEach(u=>t.status_updates[u.id]={id:u.id,org_id:orgId,project_id:p.id,date:u.date||null,status:u.status||null,text:u.text||null});
@@ -605,8 +619,56 @@ function setActual(personId,projectId,weekMon,hours){
   if(hours>0){ if(i>-1)state.actuals[i].hours=hours; else state.actuals.push({id:uid(),personId,projectId,week:wk,hours}); }
   else if(i>-1)state.actuals.splice(i,1);
 }
+function blockedHours(personId,weekMon){
+  const p=person(personId);
+  if(!p||!p.blockers)return 0;
+  const we=addDays(weekMon,6);
+  const dayCount=(b)=>{
+    const s=parseDate(b.startDate),e=parseDate(b.endDate);
+    if(!s||!e||e<weekMon||s>we)return 0;
+    const start=Math.max(s,weekMon),end=Math.min(e,we);
+    return Math.floor((end-start)/(1000*60*60*24))+1;
+  };
+  return p.blockers.reduce((t,b)=>t+(dayCount(b)*8),0);
+}
+function availableCapacity(personId,weekMon){
+  const p=person(personId);
+  if(!p)return 0;
+  return Math.max(0,(p.capacityHours||0)-(blockedHours(personId,weekMon)/5));
+}
 function warnPct(){return state.settings.warnPct||0.9;}
 function band(util){ if(util<=0)return'idle'; if(util>1.0)return'over'; if(util>=warnPct())return'near'; return'ok'; }
+function projectRiskDetails(projectId){
+  const p=proj(projectId);
+  if(!p)return {level:'Low',util:0,utilPoints:0,raids:0,raidPoints:0,total:0};
+  let risk=0;
+  const people=new Set(state.allocations.filter(a=>a.projectId===projectId).map(a=>a.personId));
+  let avgUtil=0, utilPoints=0;
+  if(people.size>0){
+    let util=0, utilCount=0;
+    weekList().forEach(w=>{
+      people.forEach(pid=>{
+        const cap=availableCapacity(pid,w);
+        const h=state.allocations.filter(a=>a.personId===pid&&a.projectId===projectId&&activeInWeek(a,w)).reduce((t,a)=>t+(+a.hoursPerWeek||0),0);
+        if(cap>0){ util+=h/cap; utilCount++; }
+      });
+    });
+    avgUtil=utilCount?util/utilCount:0;
+    if(avgUtil>0.9){ utilPoints=3; risk+=3; }
+    else if(avgUtil>0.75){ utilPoints=1; risk+=1; }
+  }
+  const criticalRaids=(p.raid||[]).filter(r=>r.severity==='High'&&r.status==='Open').length;
+  const raidPoints=criticalRaids>0?2:0;
+  if(criticalRaids>0)risk+=2;
+  let level='Low';
+  if(risk>=5)level='Critical';
+  else if(risk>=4)level='High';
+  else if(risk>=2)level='Medium';
+  return {level,util:Math.round(avgUtil*100),utilPoints,raids:criticalRaids,raidPoints,total:risk};
+}
+function projectRisk(projectId){
+  return projectRiskDetails(projectId).level;
+}
 const proj=id=>state.projects.find(p=>p.id===id);
 const person=id=>state.people.find(p=>p.id===id);
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
@@ -649,7 +711,10 @@ function render(){
   else if(ui.tab==='allocations') v.innerHTML=allocationsView();
   else if(ui.tab==='effort') v.innerHTML=effortView();
   else if(ui.tab==='people') v.innerHTML=peopleView();
+  else if(ui.tab==='person') v.innerHTML=personDetailView();
   else if(ui.tab==='project') v.innerHTML=projectDetailView();
+  else if(ui.tab==='portfolio') v.innerHTML=portfolioDetailView();
+  else if(ui.tab==='portfolios') v.innerHTML=portfoliosView();
   else v.innerHTML=projectsView();
 }
 
@@ -676,7 +741,7 @@ function subbar(title,sub,withNav){
 
 /* ===================== capacity view ===================== */
 function cellValue(p,w){
-  const cap=p.capacityHours||0;
+  const cap=availableCapacity(p.id,w);
   if(ui.gridMode==='variance'){
     const pl=weekHours(p.id,w), ac=actualWeek(p.id,w);
     if(pl===0&&ac===0) return {cls:'c-idle',label:'<span>·</span>'};
@@ -708,7 +773,7 @@ function capacityView(){
 
   let overPeople=new Set(), nearPeople=new Set(), utilSum=0, utilN=0;
   all.forEach(p=>{ if(!(p.capacityHours>0))return;
-    weeks.forEach(w=>{ const u=weekHours(p.id,w)/p.capacityHours;
+    weeks.forEach(w=>{ const cap=availableCapacity(p.id,w); const u=cap>0?weekHours(p.id,w)/cap:0;
       if(u>1.0)overPeople.add(p.id); else if(u>=warnPct())nearPeople.add(p.id);
       utilSum+=u;utilN++; });
   });
@@ -736,8 +801,12 @@ function capacityView(){
   all.forEach(p=>{
     const arrow=trendArrow(p.id,weeks);
     let cells='';
-    weeks.forEach(w=>{ const cv=cellValue(p,w); cells+=`<td class="cell"><button class="cellbtn ${cv.cls}" data-cell="${p.id}|${iso(w)}">${cv.label}</button></td>`; });
+    weeks.forEach(w=>{ const cv=cellValue(p,w); const blocked=blockedHours(p.id,w)>0; cells+=`<td class="cell"><button class="cellbtn ${cv.cls}${blocked?' blocked':''}" data-cell="${p.id}|${iso(w)}">${cv.label}</button></td>`; });
     rows+=`<tr><td class="who"><div class="nm">${esc(p.name)} ${arrow}</div><div class="rl">${esc(p.role||'—')} · <span class="cap-badge">${fmtCap(p.capacityHours||0)}</span></div></td>${cells}</tr>`;
+    if(p.blockers&&p.blockers.length){
+      const blockersHTML=(p.blockers||[]).map(b=>`<span style="display:inline-block;background:#f0f0f0;padding:3px 8px;border-radius:4px;font-size:11px;margin:2px 4px 2px 0">${b.type}: ${b.startDate} to ${b.endDate}</span>`).join('');
+      rows+=`<tr style="background:#fafafa"><td class="who" style="padding:6px 14px;font-size:12px;color:var(--muted)"><button style="background:none;border:0;cursor:pointer;color:inherit;font-weight:600;padding:0;font-size:12px" data-toggle-blockers="${p.id}">📅 Blockers</button></td><td colspan="${weeks.length}" style="padding:6px 14px">${blockersHTML}</td></tr>`;
+    }
   });
   const modeSub=ui.gridMode==='planned'?'allocated hours':ui.gridMode==='actual'?'logged hours':'actual − planned';
   const grid=`<div class="panel mt">
@@ -752,7 +821,7 @@ function capacityView(){
     <div class="legend">${gridLegend()}</div>
   </div>`;
 
-  return head+grid+attentionPanel(all,weeks)+tiles+trend;
+  return head+grid+attentionPanel(all,weeks)+blockersPanel(all,weeks)+tiles+trend;
 }
 
 function filterBar(){
@@ -771,8 +840,8 @@ function trendArrow(pid,weeks){
   const p=person(pid);
   if(weeks.length<2||!(p.capacityHours>0)) return '';
   const half=Math.floor(weeks.length/2);
-  const a=avg(weeks.slice(0,half).map(w=>weekHours(pid,w)/p.capacityHours));
-  const b=avg(weeks.slice(half).map(w=>weekHours(pid,w)/p.capacityHours));
+  const a=avg(weeks.slice(0,half).map(w=>{const c=availableCapacity(pid,w);return c>0?weekHours(pid,w)/c:0;}));
+  const b=avg(weeks.slice(half).map(w=>{const c=availableCapacity(pid,w);return c>0?weekHours(pid,w)/c:0;}));
   const d=b-a;
   if(d>0.08) return `<span class="tr-arrow tr-up" title="Trending up (+${Math.round(d*100)} pts)">↗</span>`;
   if(d<-0.08) return `<span class="tr-arrow tr-down" title="Easing (${Math.round(d*100)} pts)">↘</span>`;
@@ -781,7 +850,7 @@ function trendArrow(pid,weeks){
 
 function teamTrendSVG(people,weeks){
   const caps=people.filter(p=>p.capacityHours>0);
-  const data=weeks.map(w=> caps.length? avg(caps.map(p=>weekHours(p.id,w)/p.capacityHours)) : 0);
+  const data=weeks.map(w=> caps.length? avg(caps.map(p=>{const c=availableCapacity(p.id,w);return c>0?weekHours(p.id,w)/c:0;})) : 0);
   const n=data.length, W=720,H=150,padL=38,padR=14,padT=14,padB=24;
   const peak=Math.max(1,...data), yMax=Math.max(1.2,peak*1.08);
   const X=i=> n<=1?padL:padL+i*(W-padL-padR)/(n-1);
@@ -806,8 +875,8 @@ function teamTrendSVG(people,weeks){
 function attentionPanel(all,weeks){
   const items=[];
   all.forEach(p=>{ if(!(p.capacityHours>0))return;
-    weeks.forEach(w=>{ const h=weekHours(p.id,w);
-      if(h>p.capacityHours) items.push({person:p,week:w,hours:h,util:h/p.capacityHours,allocs:weekAllocs(p.id,w)}); });
+    weeks.forEach(w=>{ const h=weekHours(p.id,w), cap=availableCapacity(p.id,w);
+      if(h>cap) items.push({person:p,week:w,hours:h,util:cap>0?h/cap:0,allocs:weekAllocs(p.id,w)}); });
   });
   items.sort((a,b)=>b.util-a.util);
   const top=items.slice(0,8);
@@ -816,12 +885,12 @@ function attentionPanel(all,weeks){
   }
   let html='';
   top.forEach(it=>{
-    const cap=it.person.capacityHours, pct=Math.round(it.util*100), overage=it.hours-cap;
+    const cap=availableCapacity(it.person.id,it.week), pct=Math.round(it.util*100), overage=it.hours-cap;
     const tags=it.allocs.map(a=>{const pr=proj(a.projectId);return `<span class="ptag" style="background:${pr?pr.color:'#888'}">${esc(pr?pr.name:'—')} ${loadStr(a.hoursPerWeek,1)}</span>`;}).join('');
     const big=[...it.allocs].sort((a,b)=>b.hoursPerWeek-a.hoursPerWeek)[0];
     const projId=big?big.projectId:(state.projects[0]&&state.projects[0].id);
     const cands=all.filter(c=>c.id!==it.person.id&&c.capacityHours>0)
-      .map(c=>({c,free:c.capacityHours-weekHours(c.id,it.week)}))
+      .map(c=>({c,free:availableCapacity(c.id,it.week)-weekHours(c.id,it.week)}))
       .filter(x=>x.free>=1)
       .sort((a,b)=> ((b.c.role===it.person.role)-(a.c.role===it.person.role)) || b.free-a.free)
       .slice(0,3);
@@ -839,6 +908,34 @@ function attentionPanel(all,weeks){
     </div>`;
   });
   return `<div class="panel mt"><div class="panel-head"><h3>Needs attention &amp; rebalancing</h3><span class="view-sub">${items.length} over-capacity week${items.length>1?'s':''} · ★ = same role · click a name to reassign</span></div>${html}</div>`;
+}
+
+function blockersPanel(all,weeks){
+  const items=[];
+  all.forEach(p=>{
+    if(!p.blockers||!p.blockers.length)return;
+    p.blockers.forEach(b=>{
+      const s=parseDate(b.startDate), e=parseDate(b.endDate);
+      if(e<weeks[0]||s>addDays(weeks[weeks.length-1],6))return;
+      items.push({person:p,blocker:b,startDate:b.startDate,endDate:b.endDate});
+    });
+  });
+  if(items.length===0){
+    return `<div class="panel mt"><div class="panel-head"><h3>Team blockers</h3></div><div style="padding:26px 16px;color:var(--muted);font-size:13px">No vacations, training, or blockers scheduled. ✓</div></div>`;
+  }
+  let html='';
+  items.forEach(it=>{
+    const color={Vacation:'#e0f2fe',Training:'#fef3c7',Sick:'#fee2e2'}[it.blocker.type]||'#f0f0f0';
+    html+=`<div style="padding:12px 16px;border-bottom:1px solid var(--line-2);display:flex;gap:12px;align-items:center">
+      <div style="width:80px;padding:4px 8px;background:${color};border-radius:6px;font-size:12px;font-weight:600;text-align:center">${it.blocker.type}</div>
+      <div style="flex:1">
+        <div style="font-weight:600;font-size:13px">${esc(it.person.name)}</div>
+        <div style="font-size:11.5px;color:var(--muted)">${it.startDate} to ${it.endDate}</div>
+      </div>
+      <div style="font-size:12px;color:var(--muted)">${esc(it.person.role||'—')}</div>
+    </div>`;
+  });
+  return `<div class="panel mt"><div class="panel-head"><h3>Team blockers</h3><span class="view-sub">${items.length} blocker${items.length!==1?'s':''} scheduled</span></div>${html}</div>`;
 }
 
 /* ===================== effort view ===================== */
@@ -1006,7 +1103,7 @@ function peopleView(){
     const projs=new Set(state.allocations.filter(a=>a.personId===p.id).map(a=>a.projectId)).size;
     const sk=(p.skills||[]).map(s=>`<span class="skilltag">${esc(s)}</span>`).join('')||'—';
     rows+=`<tr>
-      <td style="font-weight:600">${esc(p.name)}</td>
+      <td><button class="pill dot" data-openperson="${p.id}" style="border:0;background:none;cursor:pointer;font:inherit;font-weight:600"><strong style="color:var(--accent);text-decoration:underline;text-underline-offset:2px">${esc(p.name)}</strong></button></td>
       <td>${esc(p.role||'—')}</td>
       <td>${esc(p.team||'—')}</td>
       <td>${sk}</td>
@@ -1020,6 +1117,45 @@ function peopleView(){
 }
 
 /* ===================== projects view ===================== */
+function whatIfScenario(name,hoursPerWeek,startDate,endDate){
+  if(!startDate||!endDate)return null;
+  const weeks=weekList();
+  const s=parseDate(startDate), e=parseDate(endDate);
+  const affectedWeeks=weeks.filter(w=>{const we=addDays(w,6);return s<=we&&e>=w;});
+  const people=state.people.map(p=>{
+    const baseHours=affectedWeeks.map(w=>weekHours(p.id,w));
+    const newHours=affectedWeeks.map((w,i)=>baseHours[i]+hoursPerWeek);
+    const baseCap=affectedWeeks.map(w=>availableCapacity(p.id,w));
+    const baseUtil=baseHours.map((h,i)=>baseCap[i]>0?h/baseCap[i]:0);
+    const newUtil=newHours.map((h,i)=>baseCap[i]>0?h/baseCap[i]:0);
+    const willGoOver=newUtil.some(u=>u>1);
+    return {person:p,willGoOver,newUtil};
+  });
+  const impact=people.filter(x=>x.willGoOver);
+  return {impact,affectedWeeks:affectedWeeks.length};
+}
+
+function whatIfModal(){
+  const start=iso(ui.windowStart);
+  const end=iso(addDays(ui.windowStart,(ui.weeks*7)-1));
+  return modalShell('What If? Test a scenario',`
+    <div style="font-size:13px;color:var(--muted);margin-bottom:12px">Explore adding a new project and see the capacity impact on your team.</div>
+    <div class="field"><label>Project name</label><input id="wi_name" placeholder="e.g. Emergency Patch"></div>
+    <div class="two">
+      <div class="field"><label>Hours per week</label><input id="wi_hours" type="number" min="0" step="1" value="20"></div>
+      <div class="field"><label>Duration (weeks)</label><input id="wi_weeks" type="number" min="1" step="1" value="4"></div>
+    </div>
+    <div class="two">
+      <div class="field"><label>Start</label><input id="wi_start" type="date" value="${start}"></div>
+      <div class="field"><label>End</label><input id="wi_end" type="date" value="${end}"></div>
+    </div>
+    <div id="wi_impact" style="margin-top:16px;padding:12px;background:#fafafa;border-radius:8px;display:none">
+      <div style="font-weight:600;margin-bottom:8px">Impact preview:</div>
+      <div id="wi_impact_text" style="font-size:12px;color:var(--muted)"></div>
+    </div>
+  `,`<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" id="wi_calc">Calculate Impact</button>`);
+}
+
 function projectsView(){
   if(!state.projects.length){
     return subbar('Projects','The work your team supports')+
@@ -1029,16 +1165,241 @@ function projectsView(){
   state.projects.forEach(p=>{
     const ppl=new Set(state.allocations.filter(a=>a.projectId===p.id).map(a=>a.personId)).size;
     const tot=state.allocations.filter(a=>a.projectId===p.id).reduce((t,a)=>t+(+a.hoursPerWeek||0),0);
+    const riskDetails=projectRiskDetails(p.id);
     rows+=`<tr>
       <td><button class="pill dot" data-openproject="${p.id}" style="border:0;background:none;cursor:pointer;font:inherit"><i class="pdot" style="background:${p.color}"></i><strong style="color:var(--accent);text-decoration:underline;text-underline-offset:2px">${esc(p.name)}</strong></button></td>
       <td><span class="pill st-${p.status}">${p.status}</span></td>
+      <td><button class="risk-${riskDetails.level}" data-show-risk="${p.id}">${riskDetails.level}</button></td>
       <td class="num-cell">${ppl}</td>
       <td class="num-cell">${fmtCap(tot)}</td>
       <td><div class="row-actions"><button class="mini" data-openproject="${p.id}">View</button><button class="mini" data-edit-project="${p.id}">Edit</button><button class="mini del" data-del-project="${p.id}">Delete</button></div></td>
     </tr>`;
   });
   return subbar('Projects','The work your team supports')+
-    `<div class="panel"><table class="list"><thead><tr><th>Project</th><th>Status</th><th>People</th><th>Allocated</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    `<div style="padding:0 18px;margin-bottom:12px"><button class="btn btn-outline" data-whatif>🔮 What If?</button></div>`+
+    `<div class="panel" style="margin:0 18px"><table class="list"><thead><tr><th>Project</th><th>Status</th><th>Risk</th><th>People</th><th>Allocated</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function portfoliosView(){
+  const weeks=weekList();
+  const portfolios={};
+
+  // Group projects by portfolio and collect metrics
+  state.projects.forEach(p=>{
+    const pf=p.portfolio||'Unassigned';
+    if(!portfolios[pf]) portfolios[pf]={name:pf,projects:[],people:new Set(),allocations:[],criticalRaids:0};
+    portfolios[pf].projects.push(p);
+    state.allocations.filter(a=>a.projectId===p.id).forEach(a=>{
+      portfolios[pf].people.add(a.personId);
+      portfolios[pf].allocations.push(a);
+    });
+    (p.raid||[]).filter(r=>r.severity==='High'&&r.status==='Open').forEach(()=>portfolios[pf].criticalRaids++);
+  });
+
+  const pfList=Object.values(portfolios).filter(pf=>pf.projects.length>0);
+  if(pfList.length===0){
+    return subbar('Portfolios','View capacity and status by portfolio')+
+      `<div class="empty"><h2>No portfolios yet</h2><p>Assign projects to portfolios to track capacity and status by portfolio group.</p><div class="row"><button class="btn btn-primary" data-open="project">Add a project</button></div></div>`;
+  }
+
+  let cards='';
+  pfList.forEach(pf=>{
+    let util=0, utilCount=0, over=0;
+    weeks.forEach(w=>{
+      pf.people.forEach(pid=>{
+        const cap=availableCapacity(pid,w);
+        const h=state.allocations.filter(a=>a.personId===pid&&activeInWeek(a,w)).reduce((t,a)=>t+(+a.hoursPerWeek||0),0);
+        if(cap>0){ const u=h/cap; util+=u; utilCount++; if(u>1)over++; }
+      });
+    });
+    const avgUtil=utilCount?Math.round(util/utilCount*100):0;
+    const color=over>0?'#fbe4e4':avgUtil>Math.round(warnPct()*100)?'#fcf0dd':'#e4f4f0';
+    const colorBg=over>0?'var(--over)':avgUtil>Math.round(warnPct()*100)?'var(--near)':'var(--ok)';
+    cards+=`<div style="background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);cursor:pointer;transition:all 0.2s" data-portfolio="${esc(pf.name)}">
+      <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:12px">
+        <div style="font-weight:600;font-size:15px">${esc(pf.name)}</div>
+        <div style="font-size:28px;font-weight:600;color:${colorBg};font-family:var(--mono)">${avgUtil}%</div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;font-size:12px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line-2)">
+        <div><div style="color:var(--muted);font-size:11px">Projects</div><div style="font-weight:600;font-size:14px">${pf.projects.length}</div></div>
+        <div><div style="color:var(--muted);font-size:11px">People allocated</div><div style="font-weight:600;font-size:14px">${pf.people.size}</div></div>
+        <div><div style="color:var(--muted);font-size:11px">Over capacity</div><div style="font-weight:600;font-size:14px;color:${over>0?'var(--over)':'var(--muted)'}">${over}</div></div>
+        <div><div style="color:var(--muted);font-size:11px">Critical RAIDs</div><div style="font-weight:600;font-size:14px;color:${pf.criticalRaids>0?'var(--over)':'var(--muted)'}">${pf.criticalRaids}</div></div>
+      </div>
+      <div style="display:flex;gap:6px">${pf.projects.map(p=>`<span class="pill" style="background:${p.color};color:#fff;padding:2px 8px;font-size:11px">${esc(p.name)}</span>`).join('')}</div>
+    </div>`;
+  });
+
+  return subbar('Portfolios','View capacity and status by portfolio')+
+    `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;padding:0 18px">${cards}</div>`;
+}
+
+function portfolioTrendSVG(portfolioId,weeks){
+  const projects=state.projects.filter(p=>p.portfolio===portfolioId);
+  const peopleIds=new Set();
+  projects.forEach(p=>{
+    state.allocations.filter(a=>a.projectId===p.id).forEach(a=>peopleIds.add(a.personId));
+  });
+  const people=Array.from(peopleIds).map(id=>person(id)).filter(Boolean);
+  const data=weeks.map(w=> people.length? avg(people.map(p=>{const c=availableCapacity(p.id,w);return c>0?weekHours(p.id,w)/c:0;})) : 0);
+  const n=data.length, W=720,H=150,padL=38,padR=14,padT=14,padB=24;
+  const peak=Math.max(1,...data), yMax=Math.max(1.2,peak*1.08);
+  const X=i=> n<=1?padL:padL+i*(W-padL-padR)/(n-1);
+  const Y=v=> padT+(1-v/yMax)*(H-padT-padB);
+  let line='',dots='',xl='';
+  data.forEach((v,i)=>{ line+=(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)+' '; });
+  const area=`M${X(0).toFixed(1)} ${Y(0).toFixed(1)} `+data.map((v,i)=>`L${X(i).toFixed(1)} ${Y(v).toFixed(1)} `).join('')+`L${X(n-1).toFixed(1)} ${Y(0).toFixed(1)} Z`;
+  let pi=0; data.forEach((v,i)=>{ if(v>data[pi])pi=i; });
+  data.forEach((v,i)=>{ const over=v>1; dots+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${i===pi?4:2.5}" fill="${over?'var(--over)':'var(--accent)'}"/>`; });
+  const step=Math.ceil(n/6);
+  weeks.forEach((w,i)=>{ if(i%step===0||i===n-1) xl+=`<text x="${X(i).toFixed(1)}" y="${H-7}" text-anchor="middle" font-size="9.5" fill="var(--faint)">${monthDay(w)}</text>`; });
+  const peakLabel=`<text x="${X(pi).toFixed(1)}" y="${(Y(data[pi])-8).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="${data[pi]>1?'var(--over)':'var(--accent)'}">${Math.round(data[pi]*100)}%</text>`;
+  return `<svg class="trend-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+    <line x1="${padL}" y1="${Y(1).toFixed(1)}" x2="${W-padR}" y2="${Y(1).toFixed(1)}" stroke="var(--over)" stroke-width="1" stroke-dasharray="4 4" opacity=".55"/>
+    <text x="2" y="${(Y(1)+3).toFixed(1)}" font-size="9.5" fill="var(--over)">100%</text>
+    <path d="${area}" fill="var(--accent-soft)" opacity=".7"/>
+    <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+    ${dots}${peakLabel}${xl}
+  </svg>`;
+}
+
+function portfolioDetailView(){
+  const pf=ui.portfolioId;
+  const projects=state.projects.filter(p=>p.portfolio===pf);
+  if(!projects.length||!pf){
+    return `<div style="padding:20px"><button class="btn btn-outline" data-back-portfolios>← Back to Portfolios</button></div>`;
+  }
+
+  const weeks=weekList();
+  let metrics={projects:projects.length,people:new Set(),allocations:[],criticalRaids:0};
+  projects.forEach(p=>{
+    state.allocations.filter(a=>a.projectId===p.id).forEach(a=>{
+      metrics.people.add(a.personId);
+      metrics.allocations.push(a);
+    });
+    (p.raid||[]).filter(r=>r.severity==='High'&&r.status==='Open').forEach(()=>metrics.criticalRaids++);
+  });
+
+  let rows='';
+  projects.forEach(p=>{
+    const ppl=new Set(state.allocations.filter(a=>a.projectId===p.id).map(a=>a.personId)).size;
+    const tot=state.allocations.filter(a=>a.projectId===p.id).reduce((t,a)=>t+(+a.hoursPerWeek||0),0);
+    rows+=`<tr><td><button class="pill dot" data-openproject="${p.id}" style="border:0;background:none;cursor:pointer;font:inherit"><i class="pdot" style="background:${p.color}"></i><strong style="color:var(--accent);text-decoration:underline">${esc(p.name)}</strong></button></td><td><span class="pill st-${p.status}">${p.status}</span></td><td class="num-cell">${ppl}</td><td class="num-cell">${fmtCap(tot)}</td></tr>`;
+  });
+
+  return `<div style="padding:20px 18px">
+    <button class="btn btn-outline" data-back-portfolios style="margin-bottom:16px">← Back to Portfolios</button>
+    <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:20px">
+      <div>
+        <h2 style="margin:0 0 4px 0">${esc(pf)}</h2>
+        <div style="color:var(--muted);font-size:13px">${metrics.projects} project${metrics.projects!==1?'s':''} · ${metrics.people.size} people</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:12px;color:var(--muted)">Critical RAIDs</div>
+        <div style="font-size:24px;font-weight:600;color:${metrics.criticalRaids>0?'var(--over)':'var(--ok)'}">${metrics.criticalRaids}</div>
+      </div>
+    </div>
+    <div class="panel"><table class="list"><thead><tr><th>Project</th><th>Status</th><th>People</th><th>Allocated</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="panel mt"><div class="panel-head"><h3>Utilization trend</h3><span class="view-sub">portfolio average · dashed line = 100%</span></div><div class="trend-wrap">${portfolioTrendSVG(pf,weeks)}</div></div>
+  </div>`;
+}
+
+function personDetailView(){
+  const p=person(ui.personId);
+  if(!p){
+    return `<div style="padding:20px"><button class="btn btn-outline" data-back-people>← Back to People</button></div>`;
+  }
+
+  const weeks=weekList(), now=new Date();
+  const allocs=state.allocations.filter(a=>a.personId===p.id);
+  const sup=p.supervisorId?person(p.supervisorId):null;
+
+  let util=0, utilN=0;
+  weeks.forEach(w=>{
+    const cap=availableCapacity(p.id,w);
+    const h=weekHours(p.id,w);
+    if(cap>0){ util+=h/cap; utilN++; }
+  });
+  const avgUtil=utilN?Math.round(util/utilN*100):0;
+
+  // Build weekly load grid
+  let th='<th style="min-width:80px">Week of</th>';
+  weeks.forEach(w=>{ th+=`<th class="${sameWeek(w,now)?'thisweek':''}" style="min-width:60px">${monthDay(w)}</th>`; });
+
+  let cells='';
+  weeks.forEach(w=>{
+    const cv=cellValue(p,w);
+    const blocked=blockedHours(p.id,w)>0;
+    cells+=`<td class="cell"><button class="cellbtn ${cv.cls}${blocked?' blocked':''}" data-cell="${p.id}|${iso(w)}">${cv.label}</button></td>`;
+  });
+
+  const grid=`<div class="panel mt">
+    <div class="panel-head">
+      <h3>Weekly load</h3>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <span class="view-sub">allocated hours · click a cell for detail</span>
+        <div class="seg"><button data-grid="planned" class="${ui.gridMode==='planned'?'on':''}">Planned</button><button data-grid="actual" class="${ui.gridMode==='actual'?'on':''}">Actual</button><button data-grid="variance" class="${ui.gridMode==='variance'?'on':''}">Variance</button></div>
+      </div>
+    </div>
+    <div class="grid-scroll"><table class="grid"><thead><tr><th>Person</th>${th}</tr></thead><tbody><tr><td class="who"><div class="nm">${esc(p.name)}</div><div class="rl">${esc(p.role||'—')} · <span class="cap-badge">${fmtCap(p.capacityHours||0)}</span></div></td>${cells}</tr></tbody></table></div>
+    <div class="legend">${gridLegend()}</div>
+  </div>`;
+
+  let allocRows='';
+  if(allocs.length){
+    allocs.forEach(a=>{
+      const pr=proj(a.projectId);
+      allocRows+=`<tr><td><span class="pill dot"><i class="pdot" style="background:${pr?pr.color:'#888'}"></i><strong>${esc(pr?pr.name:'—')}</strong></span></td><td class="num-cell">${fmtCap(a.hoursPerWeek||0)}</td><td>${a.startDate}</td><td>${a.endDate}</td><td><button class="mini" data-edit-alloc="${a.id}">Edit</button></td></tr>`;
+    });
+  }else{
+    allocRows=`<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--muted)">No allocations yet</td></tr>`;
+  }
+
+  return `<div style="padding:20px 18px">
+    <button class="btn btn-outline" data-back-people style="margin-bottom:16px">← Back to People</button>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:20px">
+      <div>
+        <h2 style="margin:0 0 12px 0">${esc(p.name)}</h2>
+        <div style="display:grid;gap:8px;font-size:13px">
+          <div><span style="color:var(--muted)">Role:</span> ${esc(p.role||'—')}</div>
+          <div><span style="color:var(--muted)">Team:</span> ${esc(p.team||'—')}</div>
+          <div><span style="color:var(--muted)">Supervisor:</span> ${sup?esc(sup.name):'—'}</div>
+          <div><span style="color:var(--muted)">Weekly capacity:</span> ${fmtCap(p.capacityHours||0)}</div>
+        </div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Average utilization</div>
+        <div style="font-size:36px;font-weight:600;font-family:var(--mono);color:${avgUtil>100?'var(--over)':avgUtil>Math.round(warnPct()*100)?'var(--near)':'var(--ok)'}">${avgUtil}%</div>
+      </div>
+    </div>
+    ${grid}
+    <div class="panel mt"><div class="panel-head"><h3>Allocations</h3></div><table class="list"><thead><tr><th>Project</th><th>Hours/week</th><th>Start</th><th>End</th><th></th></tr></thead><tbody>${allocRows}</tbody></table></div>
+    ${(p.blockers||[]).length?`<div class="panel mt"><div class="panel-head"><h3>Blockers</h3></div><div style="padding:12px 16px">${(p.blockers||[]).map(b=>`<div style="display:flex;gap:8px;margin-bottom:8px;padding:8px;background:#fafafa;border-radius:6px;border-left:3px solid #f0ad4e"><strong>${b.type}</strong><span style="color:var(--muted)">${b.startDate} to ${b.endDate}</span></div>`).join('')}</div></div>`:''}
+    <div class="panel mt"><div class="panel-head"><h3>Utilization trend</h3><span class="view-sub">against available capacity · dashed line = 100%</span></div><div class="trend-wrap">${personTrendSVG(p.id,weeks)}</div></div>
+  </div>`;
+}
+
+function personTrendSVG(personId,weeks){
+  const data=weeks.map(w=>{const c=availableCapacity(personId,w);return c>0?weekHours(personId,w)/c:0;});
+  const n=data.length, W=720,H=150,padL=38,padR=14,padT=14,padB=24;
+  const peak=Math.max(1,...data), yMax=Math.max(1.2,peak*1.08);
+  const X=i=> n<=1?padL:padL+i*(W-padL-padR)/(n-1);
+  const Y=v=> padT+(1-v/yMax)*(H-padT-padB);
+  let line='',dots='',xl='';
+  data.forEach((v,i)=>{ line+=(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)+' '; });
+  const area=`M${X(0).toFixed(1)} ${Y(0).toFixed(1)} `+data.map((v,i)=>`L${X(i).toFixed(1)} ${Y(v).toFixed(1)} `).join('')+`L${X(n-1).toFixed(1)} ${Y(0).toFixed(1)} Z`;
+  let pi=0; data.forEach((v,i)=>{ if(v>data[pi])pi=i; });
+  data.forEach((v,i)=>{ const over=v>1; dots+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${i===pi?4:2.5}" fill="${over?'var(--over)':'var(--accent)'}"/>`; });
+  const step=Math.ceil(n/6);
+  weeks.forEach((w,i)=>{ if(i%step===0||i===n-1) xl+=`<text x="${X(i).toFixed(1)}" y="${H-7}" text-anchor="middle" font-size="9.5" fill="var(--faint)">${monthDay(w)}</text>`; });
+  const peakLabel=`<text x="${X(pi).toFixed(1)}" y="${(Y(data[pi])-8).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="${data[pi]>1?'var(--over)':'var(--accent)'}">${Math.round(data[pi]*100)}%</text>`;
+  return `<svg class="trend-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+    <line x1="${padL}" y1="${Y(1).toFixed(1)}" x2="${W-padR}" y2="${Y(1).toFixed(1)}" stroke="var(--over)" stroke-width="1" stroke-dasharray="4 4" opacity=".55"/>
+    <text x="2" y="${(Y(1)+3).toFixed(1)}" font-size="9.5" fill="var(--over)">100%</text>
+    <path d="${area}" fill="var(--accent-soft)" opacity=".7"/>
+    <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+    ${dots}${peakLabel}${xl}
+  </svg>`;
 }
 
 /* ===================== project detail view ===================== */
@@ -1302,7 +1663,7 @@ function closeModal(){document.getElementById('modalRoot').innerHTML='';}
 function modalShell(title,body,foot){
   return `<div class="modal" data-stop><div class="modal-head"><h3>${title}</h3><button class="closex" data-scrim-close>×</button></div><div class="modal-body">${body}</div><div class="modal-foot">${foot}</div></div>`;
 }
-function personModal(p){ p=p||{};
+function personModal(p){ p=p||{}; ui.editPersonId=p.id||'';
   const supOpts=state.people.filter(x=>x.id!==p.id).map(x=>`<option value="${x.id}" ${p.supervisorId===x.id?'selected':''}>${esc(x.name)}</option>`).join('');
   return modalShell(p.id?'Edit person':'New person',`
     <div class="field"><label>Name</label><input id="f_name" value="${esc(p.name||'')}" placeholder="e.g. Jordan Lee"></div>
@@ -1311,8 +1672,19 @@ function personModal(p){ p=p||{};
       <div class="field"><label>Team</label><input id="f_team" value="${esc(p.team||'')}" placeholder="optional"></div>
     </div>
     <div class="field"><label>Supervisor</label><select id="f_supervisor"><option value="">None</option>${supOpts}</select></div>
-    <div class="field"><label>Skills (comma-separated)</label><input id="f_skills" value="${esc((p.skills||[]).join(', '))}" placeholder="e.g. Oracle, Integrations"></div>
     <div class="field"><label>Weekly capacity (hours)</label><input id="f_cap" type="number" min="0" step="1" value="${p.capacityHours!=null?p.capacityHours:40}"></div>
+    <div class="field"><label>Skills (comma-separated)</label><input id="f_skills" value="${esc((p.skills||[]).join(', '))}" placeholder="e.g. Oracle, Integrations"></div>
+    <div class="set-sec">Blockers (vacation, training, sick leave)</div>
+    ${(p.blockers||[]).length?`<div style="margin-bottom:12px">${(p.blockers||[]).map((b,i)=>`<div style="display:flex;gap:8px;margin-bottom:6px;align-items:center;font-size:12px;padding:6px;background:#fafafa;border-radius:6px;border-left:3px solid #f0ad4e"><span style="font-weight:600;min-width:70px">${b.type}</span><span style="color:var(--muted)">${b.startDate} to ${b.endDate}</span><button class="mini del" data-del-blocker="${i}" style="margin-left:auto;padding:2px 6px">Remove</button></div>`).join('')}</div>`:'<div style="font-size:12px;color:var(--muted);margin-bottom:12px;padding:8px;background:#f9f9f9;border-radius:6px;border-left:3px solid #ddd">No blockers scheduled</div>'}
+    <div style="background:#f0f7ff;padding:12px;border-radius:6px;border:1px solid #e0e7ff">
+      <div style="font-size:11px;font-weight:600;color:var(--text);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.05em">Add a new blocker</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px">
+        <div><label style="font-size:11px;color:var(--muted);display:block;margin-bottom:4px">Type</label><select id="f_blocker_type" class="fsel" style="padding:6px 8px"><option>Vacation</option><option>Training</option><option>Sick</option></select></div>
+        <div><label style="font-size:11px;color:var(--muted);display:block;margin-bottom:4px">Start</label><input id="f_blocker_start" type="date" class="eff-in" style="width:100%"></div>
+        <div><label style="font-size:11px;color:var(--muted);display:block;margin-bottom:4px">End</label><input id="f_blocker_end" type="date" class="eff-in" style="width:100%"></div>
+      </div>
+      <button class="mini" id="f_add_blocker" style="width:100%;background:var(--accent);color:#fff">+ Add this blocker</button>
+    </div>
   `,`<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" data-save="person" data-id="${p.id||''}">${p.id?'Save':'Add person'}</button>`);
 }
 function projectModal(p){ p=p||{}; const color=p.color||PALETTE[state.projects.length%PALETTE.length];
@@ -1398,8 +1770,9 @@ function cellModal(personId,weekISO){
 /* ===================== mutations ===================== */
 function savePerson(id){
   const name=val('f_name').trim(); if(!name)return toast('Name is required');
-  const o={name,role:val('f_role').trim(),team:val('f_team').trim(),skills:val('f_skills').split(',').map(s=>s.trim()).filter(Boolean),capacityHours:Math.max(0,+val('f_cap')||0),supervisorId:val('f_supervisor')||null};
-  if(id)Object.assign(person(id),o); else state.people.push({id:uid(),...o});
+  const p=id?person(id):{};
+  const o={name,role:val('f_role').trim(),team:val('f_team').trim(),skills:val('f_skills').split(',').map(s=>s.trim()).filter(Boolean),capacityHours:Math.max(0,+val('f_cap')||0),supervisorId:val('f_supervisor')||null,blockers:p.blockers||[]};
+  if(id)Object.assign(p,o); else state.people.push({id:uid(),...o});
   done();
 }
 function saveProject(id){
@@ -1434,9 +1807,12 @@ function seedSample(){
     ['Tom Becker','QA Lead','Quality',['Testing','Automation'],40],
     ['Lena Vasquez','Developer','Engineering',['Front-end','APIs','Databases'],40],
     ['Sam Whitfield','Data Analyst','Analytics',['SQL','Analytics','Reporting'],24],
-  ].map(([name,role,team,skills,capacityHours])=>({id:uid(),name,role,team,skills,capacityHours,supervisorId:null}));
+  ].map(([name,role,team,skills,capacityHours])=>({id:uid(),name,role,team,skills,capacityHours,supervisorId:null,blockers:[]}));
   // Set supervisors: Dana supervises Priya, Marcus supervises Lena
   ppl[2].supervisorId=ppl[0].id; ppl[4].supervisorId=ppl[1].id;
+  // Add sample blockers: Lena has vacation, Sam has training
+  ppl[4].blockers=[{type:'Vacation',startDate:iso(addDays(wk,14)),endDate:iso(addDays(wk,20))}];
+  ppl[5].blockers=[{type:'Training',startDate:iso(addDays(wk,7)),endDate:iso(addDays(wk,9))}];
   const prj=[
     ['Customer Portal Redesign','Active','Digital Transformation'],['ERP Upgrade','Active','Core Systems'],['Data Warehouse Migration','Planned','Analytics'],
     ['Mobile App Launch','Active','Digital Transformation'],['Network Refresh','On hold','Infrastructure'],['CRM Rollout','Active','Core Systems'],
@@ -1546,8 +1922,14 @@ document.body.addEventListener('click',e=>{
   const seg=t.closest('[data-unit]'); if(seg){ui.unit=seg.dataset.unit;render();return;}
   const gm=t.closest('[data-grid]'); if(gm){ui.gridMode=gm.dataset.grid;render();return;}
   const pg=t.closest('[data-projgrid]'); if(pg){ui.projGridMode=pg.dataset.projgrid;render();return;}
+  const risk=t.closest('[data-show-risk]'); if(risk){const p=proj(risk.dataset.showRisk);const rd=projectRiskDetails(risk.dataset.showRisk);openModal(`<div class="modal" data-stop><div class="modal-head"><h3>${esc(p.name)} — Risk Breakdown</h3><button class="closex" data-scrim-close>×</button></div><div class="modal-body"><div style="display:grid;gap:12px"><div style="background:#fafafa;padding:12px;border-radius:8px"><div style="font-weight:600;margin-bottom:4px">Utilization Risk</div><div style="display:flex;justify-content:space-between;font-size:13px"><span>${rd.util}% allocated</span><span style="font-weight:600;color:${rd.utilPoints>=3?'var(--over)':rd.utilPoints>0?'var(--near)':'var(--ok)'}">${rd.utilPoints} points</span></div><div style="font-size:11px;color:var(--muted);margin-top:4px">${rd.util>90?'High utilization (>90%) indicates tight capacity':rd.util>75?'Elevated utilization (75-90%) requires monitoring':'Low utilization is healthy'}</div></div><div style="background:#fafafa;padding:12px;border-radius:8px"><div style="font-weight:600;margin-bottom:4px">Critical Issues</div><div style="display:flex;justify-content:space-between;font-size:13px"><span>${rd.raids} open High-severity RAID${rd.raids!==1?'s':''}</span><span style="font-weight:600;color:${rd.raidPoints>0?'var(--over)':'var(--ok)'}">${rd.raidPoints} points</span></div><div style="font-size:11px;color:var(--muted);margin-top:4px">${rd.raids>0?'Active issues need attention':'No critical issues'}</div></div><div style="background:#fafafa;padding:12px;border-radius:8px;border-left:4px solid ${rd.level==='Critical'?'var(--over)':rd.level==='High'?'#d1495d':rd.level==='Medium'?'var(--near)':'var(--ok)'}"><div style="font-weight:600;margin-bottom:4px">Overall Risk</div><div style="display:flex;justify-content:space-between;font-size:14px"><span>${rd.total} total points</span><span style="font-weight:600;font-size:16px;color:${rd.level==='Critical'?'var(--over)':rd.level==='High'?'#d1495d':rd.level==='Medium'?'var(--near)':'var(--ok)'}">${rd.level}</span></div></div></div></div><div class="modal-foot"><button class="btn btn-primary" data-scrim-close>Close</button></div></div>`);return;}
+  const wif=t.closest('[data-whatif]'); if(wif){openModal(whatIfModal());setTimeout(()=>{const calcBtn=document.getElementById('wi_calc');if(calcBtn){calcBtn.onclick=()=>{const name=document.getElementById('wi_name').value||'New Project';const hours=parseInt(document.getElementById('wi_hours').value)||0;const start=document.getElementById('wi_start').value;const end=document.getElementById('wi_end').value;if(!start||!end){alert('Please set start and end dates');return;}const result=whatIfScenario(name,hours,start,end);const impDiv=document.getElementById('wi_impact');if(result&&result.impact.length>0){let html=`<div style="color:var(--over);font-weight:600;margin-bottom:8px">${result.impact.length} person/people would go over capacity:</div>`;result.impact.forEach(x=>{const maxUtil=Math.round(Math.max(...x.newUtil)*100);html+=`<div style="padding:6px;background:white;border-radius:4px;margin-bottom:4px;font-size:12px"><strong>${esc(x.person.name)}</strong> — peak ${maxUtil}% util</div>`;});impDiv.innerHTML=html;impDiv.style.display='block';}else{impDiv.innerHTML='<div style="color:var(--ok);font-weight:600">✓ No one goes over capacity</div>';impDiv.style.display='block';}}}},0);return;}
   const opj=t.closest('[data-openproject]'); if(opj){ui.tab='project';ui.projectId=opj.dataset.openproject;ui.projGridMode='planned';render();return;}
+  const opf=t.closest('[data-portfolio]'); if(opf){ui.tab='portfolio';ui.portfolioId=opf.dataset.portfolio;render();return;}
   if(t.closest('[data-backprojects]')){ui.tab='projects';render();return;}
+  if(t.closest('[data-back-portfolios]')){ui.tab='portfolios';render();return;}
+  const operson=t.closest('[data-openperson]'); if(operson){ui.tab='person';ui.personId=operson.dataset.openperson;render();return;}
+  if(t.closest('[data-back-people]')){ui.tab='people';render();return;}
   const aso=t.closest('[data-allocsort]'); if(aso){const k=aso.dataset.allocsort;if(ui.allocSort.key===k)ui.allocSort.dir=ui.allocSort.dir==='asc'?'desc':'asc';else{ui.allocSort.key=k;ui.allocSort.dir=k==='start'?'desc':'asc';}render();return;}
   if(t.closest('[data-allocclear]')){ui.allocFilters={person:'',project:'',minLoad:'',period:''};render();return;}
   if(t.closest('[data-archive]')){archiveEffort();return;}
@@ -1556,7 +1938,7 @@ document.body.addEventListener('click',e=>{
   const en=t.closest('[data-effnav]');
   if(en){const d=en.dataset.effnav;ui.effortWeek=d==='prev'?addDays(ui.effortWeek,-7):d==='next'?addDays(ui.effortWeek,7):mondayOf(new Date());ui.effortExtra=[];render();return;}
   if(t.closest('[data-saveeffort]')){saveEffort();return;}
-  if(t.closest('[data-clearfilter]')){ui.filters={role:'',team:'',skill:''};render();return;}
+  if(t.closest('[data-clearfilter]')){ui.filters={role:'',team:'',skill:'',supervisor:'',portfolio:''};render();return;}
   const le=t.closest('[data-logeffort]');
   if(le){const[pid,wk]=le.dataset.logeffort.split('|');ui.tab='effort';ui.effortPerson=pid;ui.effortWeek=parseDate(wk);ui.effortExtra=[];closeModal();render();return;}
   const open=t.closest('[data-open]');
@@ -1588,6 +1970,8 @@ document.body.addEventListener('click',e=>{
   if(t.dataset.rptscrim!==undefined&&!t.closest('.rpt-sheet')){closeReport();return;}
   const sw=t.closest('[data-sw]');
   if(sw){document.querySelectorAll('#f_sw .swpick').forEach(x=>x.classList.remove('sel'));sw.classList.add('sel');document.getElementById('f_color').value=sw.dataset.sw;return;}
+  if(t.id==='f_add_blocker'){const type=val('f_blocker_type'),start=val('f_blocker_start'),end=val('f_blocker_end');if(!start||!end)return toast('Pick start and end dates');const p=ui.editPersonId?person(ui.editPersonId):{};if(!p.blockers)p.blockers=[];p.blockers.push({type,startDate:start,endDate:end});openModal(personModal(p));return;}
+  if(t.dataset.delBlocker!==undefined){const p=ui.editPersonId?person(ui.editPersonId):{};if(p.blockers)p.blockers.splice(+t.dataset.delBlocker,1);openModal(personModal(p));return;}
   const save=t.closest('[data-save]');
   if(save){const k=save.dataset.save,id=save.dataset.id||null;if(k==='person')savePerson(id);else if(k==='project')saveProject(id);else if(k==='settings')saveSettings();else if(k==='scope')saveScope();else if(k==='update')saveUpdate(id);else if(k==='raid')saveRaid(id);else saveAlloc(id);return;}
   if(t.dataset.scrimClose!==undefined){closeModal();return;}
