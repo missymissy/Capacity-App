@@ -28,7 +28,7 @@
   html,body{margin:0}
   body{font-family:var(--ui);background:var(--workspace);color:var(--text);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
   button{font-family:inherit;cursor:pointer}
-  h1,h2,h3{margin:0}
+  h1,h2,h3{margin:0;font-weight:700}
 
   /* top bar */
   .topbar{background:var(--ink);color:#fff;padding:0 18px;position:sticky;top:0;z-index:30}
@@ -39,11 +39,11 @@
   .brand-name{font-family:var(--mono);font-weight:600;font-size:16px;letter-spacing:.2px;line-height:1.1;white-space:nowrap}
   .brand-sub{font-size:11px;color:#9aa6ba;line-height:1;margin-top:3px}
   .tabs{display:flex;gap:2px;margin-left:6px}
-  .tab{background:none;border:0;color:#aeb7c6;padding:8px 13px;border-radius:8px;font-size:13px;font-weight:500}
+  .tab{background:none;border:0;color:#aeb7c6;padding:8px 13px;border-radius:8px;font-size:13px;font-weight:600}
   .tab:hover{color:#fff;background:rgba(255,255,255,.06)}
   .tab.active{color:#fff;background:rgba(255,255,255,.11)}
   .spacer{flex:1}
-  .btn{border:1px solid transparent;border-radius:9px;padding:8px 14px;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:7px}
+  .btn{border:1px solid transparent;border-radius:9px;padding:8px 14px;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:7px}
   .btn-primary{background:var(--accent);color:#fff}
   .btn-primary:hover{background:#3730b0}
   .btn-outline{background:#fff;border:1px solid var(--line);color:var(--text)}
@@ -61,10 +61,10 @@
   /* layout */
   .wrap{max-width:1400px;margin:0 auto;padding:20px 18px 60px}
   .subbar{display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}
-  .view-title{font-family:var(--mono);font-size:20px;font-weight:600}
+  .view-title{font-family:var(--mono);font-size:20px;font-weight:700}
   .view-sub{font-size:12.5px;color:var(--muted)}
   .seg{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:9px;padding:3px}
-  .seg button{border:0;background:none;padding:5px 12px;border-radius:7px;font-size:12.5px;font-weight:600;color:var(--muted)}
+  .seg button{border:0;background:none;padding:5px 12px;border-radius:7px;font-size:12.5px;font-weight:700;color:var(--muted)}
   .seg button.on{background:var(--accent);color:#fff}
   .weeknav{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:4px}
   .weeknav button{background:none;border:0;width:30px;height:28px;border-radius:7px;color:var(--muted);font-size:15px}
@@ -82,7 +82,7 @@
   .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
   .tile{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:15px 16px;box-shadow:var(--shadow);position:relative;overflow:hidden}
   .tile .label{font-size:12px;color:var(--muted);font-weight:500}
-  .tile .num{font-family:var(--mono);font-size:28px;font-weight:600;margin-top:6px;line-height:1;font-variant-numeric:tabular-nums}
+  .tile .num{font-family:var(--mono);font-size:28px;font-weight:700;margin-top:6px;line-height:1;font-variant-numeric:tabular-nums}
   .tile .foot{font-size:11.5px;color:var(--faint);margin-top:6px}
   .tile.alarm{border-color:#f3c2c2}
   .tile.alarm::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--over)}
@@ -93,7 +93,7 @@
   .panel{background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
   .panel.mt{margin-top:18px}
   .panel-head{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--line-2);gap:12px;flex-wrap:wrap}
-  .panel-head h3{font-size:13.5px;font-weight:600}
+  .panel-head h3{font-size:13.5px;font-weight:700}
   .trend-wrap{padding:10px 14px 4px}
   .trend-svg{width:100%;height:auto;display:block}
 
@@ -101,7 +101,7 @@
   .grid-scroll{overflow-x:auto}
   table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
   table.grid th,table.grid td{text-align:center;font-variant-numeric:tabular-nums}
-  table.grid thead th{position:sticky;top:0;background:#fbfcfd;font-size:11.5px;font-weight:600;color:var(--muted);padding:9px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+  table.grid thead th{position:sticky;top:0;background:#fbfcfd;font-size:11.5px;font-weight:700;color:var(--muted);padding:9px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
   table.grid thead th.thisweek{color:var(--accent);background:var(--accent-soft)}
   th.who,td.who{position:sticky;left:0;z-index:2;background:#fff;text-align:left;min-width:200px;max-width:200px;padding:10px 14px;border-bottom:1px solid var(--line-2);border-right:1px solid var(--line)}
   thead th.who{z-index:5;background:#fbfcfd}
@@ -1183,8 +1183,11 @@ function projectsView(){
       <td><div class="row-actions"><button class="mini" data-openproject="${p.id}">View</button><button class="mini" data-edit-project="${p.id}">Edit</button><button class="mini del" data-del-project="${p.id}">Delete</button></div></td>
     </tr>`;
   });
-  return subbar('Projects','Portfolio, status, risk & governance · see allocations and variance')+
-    `<div style="padding:0 18px;margin-bottom:12px"><button class="btn btn-outline" data-whatif>🔮 What If?</button></div>`+
+  return `<div style="display:flex;align-items:center;gap:12px;padding:0 18px;margin-bottom:16px">
+    <div><div class="view-title">Projects</div><div class="view-sub">Portfolio, status, risk & governance · see allocations and variance</div></div>
+    <div style="flex:1"></div>
+    <button class="btn btn-outline" data-whatif>🔮 What If?</button>
+  </div>`+
     `<div class="panel" style="margin:0 18px"><table class="list"><thead><tr><th>Project</th><th>Status</th><th>Risk</th><th>People</th><th>Allocated</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
@@ -1205,9 +1208,11 @@ function portfoliosView(){
   });
 
   const pfList=Object.values(portfolios).filter(pf=>pf.projects.length>0);
+  const head=`<div>${subbar('Portfolios','View capacity and status by portfolio')}</div>`;
+
   if(pfList.length===0){
-    return subbar('Portfolios','View capacity and status by portfolio')+
-      `<div class="empty"><h2>No portfolios yet</h2><p>Assign projects to portfolios to track capacity and status by portfolio group.</p><div class="row"><button class="btn btn-primary" data-open="project">Add a project</button></div></div>`;
+    return head+
+      `<div class="wrap"><div class="empty"><h2>No portfolios yet</h2><p>Assign projects to portfolios to track capacity and status by portfolio group.</p><div class="row"><button class="btn btn-primary" data-open="project">Add a project</button></div></div></div>`;
   }
 
   let cards='';
@@ -1221,25 +1226,24 @@ function portfoliosView(){
       });
     });
     const avgUtil=utilCount?Math.round(util/utilCount*100):0;
-    const color=over>0?'#fbe4e4':avgUtil>Math.round(warnPct()*100)?'#fcf0dd':'#e4f4f0';
     const colorBg=over>0?'var(--over)':avgUtil>Math.round(warnPct()*100)?'var(--near)':'var(--ok)';
-    cards+=`<div style="background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);cursor:pointer;transition:all 0.2s" data-portfolio="${esc(pf.name)}">
-      <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:12px">
-        <div style="font-weight:600;font-size:15px">${esc(pf.name)}</div>
-        <div style="font-size:28px;font-weight:600;color:${colorBg};font-family:var(--mono)">${avgUtil}%</div>
+    cards+=`<div style="background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow);cursor:pointer;transition:all 0.2s;hover:shadow 0 8px 24px rgba(0,0,0,0.12)" data-portfolio="${esc(pf.name)}">
+      <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:14px">
+        <div style="font-weight:700;font-size:16px">${esc(pf.name)}</div>
+        <div style="font-size:32px;font-weight:700;color:${colorBg};font-family:var(--mono)">${avgUtil}%</div>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;font-size:12px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line-2)">
-        <div><div style="color:var(--muted);font-size:11px">Projects</div><div style="font-weight:600;font-size:14px">${pf.projects.length}</div></div>
-        <div><div style="color:var(--muted);font-size:11px">People allocated</div><div style="font-weight:600;font-size:14px">${pf.people.size}</div></div>
-        <div><div style="color:var(--muted);font-size:11px">Over capacity</div><div style="font-weight:600;font-size:14px;color:${over>0?'var(--over)':'var(--muted)'}">${over}</div></div>
-        <div><div style="color:var(--muted);font-size:11px">Critical RAIDs</div><div style="font-weight:600;font-size:14px;color:${pf.criticalRaids>0?'var(--over)':'var(--muted)'}">${pf.criticalRaids}</div></div>
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px;font-size:12px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line-2)">
+        <div><div style="color:var(--muted);font-size:11px;font-weight:600">Projects</div><div style="font-weight:700;font-size:15px">${pf.projects.length}</div></div>
+        <div><div style="color:var(--muted);font-size:11px;font-weight:600">People</div><div style="font-weight:700;font-size:15px">${pf.people.size}</div></div>
+        <div><div style="color:var(--muted);font-size:11px;font-weight:600">Over capacity</div><div style="font-weight:700;font-size:15px;color:${over>0?'var(--over)':'var(--muted)'}">${over}</div></div>
+        <div><div style="color:var(--muted);font-size:11px;font-weight:600">Critical RAIDs</div><div style="font-weight:700;font-size:15px;color:${pf.criticalRaids>0?'var(--over)':'var(--muted)'}">${pf.criticalRaids}</div></div>
       </div>
-      <div style="display:flex;gap:6px">${pf.projects.map(p=>`<span class="pill" style="background:${p.color};color:#fff;padding:2px 8px;font-size:11px">${esc(p.name)}</span>`).join('')}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${pf.projects.map(p=>`<span class="pill" style="background:${p.color};color:#fff;padding:4px 10px;font-size:12px;font-weight:600">${esc(p.name)}</span>`).join('')}</div>
     </div>`;
   });
 
-  return subbar('Portfolios','View capacity and status by portfolio')+
-    `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;padding:0 18px">${cards}</div>`;
+  return head+
+    `<div class="wrap"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px;margin-top:8px">${cards}</div></div>`;
 }
 
 function portfolioTrendSVG(portfolioId,weeks){
@@ -1273,7 +1277,7 @@ function portfolioTrendSVG(portfolioId,weeks){
 
 function portfolioDetailView(){
   const pf=ui.portfolioId;
-  const projects=state.projects.filter(p=>p.portfolio===pf);
+  const projects=state.projects.filter(p=>(p.portfolio||'Unassigned')===pf);
   if(!projects.length||!pf){
     return `<div style="padding:20px"><button class="btn btn-outline" data-back-portfolios>← Back to Portfolios</button></div>`;
   }
@@ -1336,7 +1340,7 @@ function personDetailView(){
   const avgUtil=utilN?Math.round(util/utilN*100):0;
 
   // Build weekly load grid
-  let th='<th style="min-width:80px">Week of</th>';
+  let th='<th class="who">Person</th>';
   weeks.forEach(w=>{ th+=`<th class="${sameWeek(w,now)?'thisweek':''}" style="min-width:60px">${monthDay(w)}</th>`; });
 
   let cells='';
@@ -1354,7 +1358,7 @@ function personDetailView(){
         <div class="seg"><button data-grid="planned" class="${ui.gridMode==='planned'?'on':''}">Planned</button><button data-grid="actual" class="${ui.gridMode==='actual'?'on':''}">Actual</button><button data-grid="variance" class="${ui.gridMode==='variance'?'on':''}">Variance</button></div>
       </div>
     </div>
-    <div class="grid-scroll"><table class="grid"><thead><tr><th>Person</th>${th}</tr></thead><tbody><tr><td class="who"><div class="nm">${esc(p.name)}</div><div class="rl">${esc(p.role||'—')} · <span class="cap-badge">${fmtCap(p.capacityHours||0)}</span></div></td>${cells}</tr></tbody></table></div>
+    <div class="grid-scroll"><table class="grid"><thead><tr>${th}</tr></thead><tbody><tr><td class="who"><div class="nm">${esc(p.name)}</div><div class="rl">${esc(p.role||'—')} · <span class="cap-badge">${fmtCap(p.capacityHours||0)}</span></div></td>${cells}</tr></tbody></table></div>
     <div class="legend">${gridLegend()}</div>
   </div>`;
 
