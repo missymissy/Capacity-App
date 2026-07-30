@@ -338,7 +338,8 @@ let state={people:[],projects:[],allocations:[],actuals:[],settings:{stdWeek:40,
 let ui={tab:'capacity',windowStart:mondayOf(new Date()),weeks:8,unit:'hours',gridMode:'planned',
         filters:{role:'',team:'',skill:'',supervisor:'',portfolio:''},effortWeek:mondayOf(new Date()),effortPerson:'',effortExtra:[],
         projectId:'',projGridMode:'planned',portfolioId:'',personId:'',editPersonId:'',
-        allocFilters:{person:'',project:'',minLoad:'',period:''},allocSort:{key:'start',dir:'desc'}};
+        allocFilters:{person:'',project:'',minLoad:'',period:''},allocSort:{key:'start',dir:'desc'},
+        detailViewMode:'modal',modalContext:{type:'',id:''}};
 const uid=()=> (crypto.randomUUID?crypto.randomUUID():'id'+Math.random().toString(36).slice(2)+Date.now().toString(36));
 
 // Storage backend: prefer Claude shared storage; fall back to this browser; else memory-only.
@@ -832,8 +833,15 @@ function filterBar(){
   const portfolios=[...new Set(state.projects.map(p=>p.portfolio).filter(Boolean))].sort();
   const sel=(name,label,opts,val)=>`<select class="fsel" data-filter="${name}"><option value="">${label}: all</option>${opts.map(o=>`<option ${val===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
   const any=ui.filters.role||ui.filters.team||ui.filters.skill||ui.filters.supervisor||ui.filters.portfolio;
+  const badges=[];
+  if(ui.filters.role)badges.push(`<span class="pill" style="background:var(--accent-soft);color:var(--accent);font-size:12px">${esc(ui.filters.role)} <button class="mini" data-clearfilter style="margin-left:4px;padding:0 4px">×</button></span>`);
+  if(ui.filters.team)badges.push(`<span class="pill" style="background:var(--accent-soft);color:var(--accent);font-size:12px">${esc(ui.filters.team)} <button class="mini" data-clearfilter style="margin-left:4px;padding:0 4px">×</button></span>`);
+  if(ui.filters.skill)badges.push(`<span class="pill" style="background:var(--accent-soft);color:var(--accent);font-size:12px">${esc(ui.filters.skill)} <button class="mini" data-clearfilter style="margin-left:4px;padding:0 4px">×</button></span>`);
+  if(ui.filters.supervisor)badges.push(`<span class="pill" style="background:var(--accent-soft);color:var(--accent);font-size:12px">${esc(ui.filters.supervisor)} <button class="mini" data-clearfilter style="margin-left:4px;padding:0 4px">×</button></span>`);
+  if(ui.filters.portfolio)badges.push(`<span class="pill" style="background:var(--accent-soft);color:var(--accent);font-size:12px">${esc(ui.filters.portfolio)} <button class="mini" data-clearfilter style="margin-left:4px;padding:0 4px">×</button></span>`);
   const filterHTML=`${sel('role','Role',roles,ui.filters.role)}${sel('team','Team',teams,ui.filters.team)}${sel('skill','Skill',skills,ui.filters.skill)}${supervisors.length?sel('supervisor','Supervisor',supervisors,ui.filters.supervisor):''}${portfolios.length?sel('portfolio','Portfolio',portfolios,ui.filters.portfolio):''}`;
-  return `<div class="filters">${filterHTML}${any?'<button class="mini" data-clearfilter>Clear filters</button>':''}</div>`;
+  const badgeHTML=badges.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${badges.join('')}${any?'<button class="mini" data-clearfilter style="font-size:11px;color:var(--muted)">Clear all</button>':''}</div>`:'';
+  return `<div class="filters">${filterHTML}${badgeHTML}</div>`;
 }
 
 function trendArrow(pid,weeks){
@@ -1021,7 +1029,7 @@ function saveEffort(){
 /* ===================== allocations view ===================== */
 function allocationsView(){
   if(!state.allocations.length){
-    return subbar('Allocations','Assign hours per week to projects')+
+    return subbar('Allocations','Map people to projects by week · build the allocation baseline')+
       `<div class="empty"><h2>No allocations yet</h2><p>Allocate a person’s weekly hours to a project over a date range. Their load rolls up into the capacity grid automatically.</p><div class="row"><button class="btn btn-primary" data-open="alloc">New allocation</button></div></div>`;
   }
   const f=ui.allocFilters, today=new Date(); today.setHours(0,0,0,0);
@@ -1068,7 +1076,7 @@ function allocationsView(){
   });
   if(!list.length) rows='<tr><td colspan="5" style="color:var(--muted)">No allocations match these filters.</td></tr>';
 
-  return subbar('Allocations','Assign hours per week to projects')+
+  return subbar('Allocations','Map people to projects by week · build the allocation baseline')+
     `<div class="panel"><table class="list">
       <thead>
         <tr>
@@ -1158,7 +1166,7 @@ function whatIfModal(){
 
 function projectsView(){
   if(!state.projects.length){
-    return subbar('Projects','The work your team supports')+
+    return subbar('Projects','Portfolio, status, risk & governance · see allocations and variance')+
       `<div class="empty"><h2>No projects yet</h2><p>Add the projects and applications your team supports so you can allocate people to them.</p><div class="row"><button class="btn btn-primary" data-open="project">Add a project</button></div></div>`;
   }
   let rows='';
@@ -1175,7 +1183,7 @@ function projectsView(){
       <td><div class="row-actions"><button class="mini" data-openproject="${p.id}">View</button><button class="mini" data-edit-project="${p.id}">Edit</button><button class="mini del" data-del-project="${p.id}">Delete</button></div></td>
     </tr>`;
   });
-  return subbar('Projects','The work your team supports')+
+  return subbar('Projects','Portfolio, status, risk & governance · see allocations and variance')+
     `<div style="padding:0 18px;margin-bottom:12px"><button class="btn btn-outline" data-whatif>🔮 What If?</button></div>`+
     `<div class="panel" style="margin:0 18px"><table class="list"><thead><tr><th>Project</th><th>Status</th><th>Risk</th><th>People</th><th>Allocated</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
@@ -1288,7 +1296,12 @@ function portfolioDetailView(){
   });
 
   return `<div style="padding:20px 18px">
-    <button class="btn btn-outline" data-back-portfolios style="margin-bottom:16px">← Back to Portfolios</button>
+    <div style="display:flex;gap:12px;align-items:center;margin-bottom:16px">
+      <button class="btn btn-outline" data-back-portfolios>← Back to Portfolios</button>
+      <span style="font-size:12px;color:var(--muted)">Portfolios / ${esc(pf)}</span>
+      <div style="flex:1"></div>
+      <button class="btn btn-outline" title="Switch to modal view" data-minimize style="width:36px;height:36px;display:flex;align-items:center;justify-content:center">−</button>
+    </div>
     <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:20px">
       <div>
         <h2 style="margin:0 0 4px 0">${esc(pf)}</h2>
@@ -1349,14 +1362,19 @@ function personDetailView(){
   if(allocs.length){
     allocs.forEach(a=>{
       const pr=proj(a.projectId);
-      allocRows+=`<tr><td><span class="pill dot"><i class="pdot" style="background:${pr?pr.color:'#888'}"></i><strong>${esc(pr?pr.name:'—')}</strong></span></td><td class="num-cell">${fmtCap(a.hoursPerWeek||0)}</td><td>${a.startDate}</td><td>${a.endDate}</td><td><button class="mini" data-edit-alloc="${a.id}">Edit</button></td></tr>`;
+      allocRows+=`<tr><td><button class="pill dot" data-openproject="${a.projectId}" style="border:0;background:none;cursor:pointer;font:inherit"><i class="pdot" style="background:${pr?pr.color:'#888'}"></i><strong style="color:var(--accent);text-decoration:underline">${esc(pr?pr.name:'—')}</strong></button></td><td class="num-cell">${fmtCap(a.hoursPerWeek||0)}</td><td>${a.startDate}</td><td>${a.endDate}</td><td><button class="mini" data-edit-alloc="${a.id}">Edit</button></td></tr>`;
     });
   }else{
     allocRows=`<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--muted)">No allocations yet</td></tr>`;
   }
 
   return `<div style="padding:20px 18px">
-    <button class="btn btn-outline" data-back-people style="margin-bottom:16px">← Back to People</button>
+    <div style="display:flex;gap:12px;align-items:center;margin-bottom:16px">
+      <button class="btn btn-outline" data-back-people>← Back to People</button>
+      <span style="font-size:12px;color:var(--muted)">People / ${esc(p.name)}</span>
+      <div style="flex:1"></div>
+      <button class="btn btn-outline" title="Switch to modal view" data-minimize style="width:36px;height:36px;display:flex;align-items:center;justify-content:center">−</button>
+    </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:20px">
       <div>
         <h2 style="margin:0 0 12px 0">${esc(p.name)}</h2>
@@ -1438,9 +1456,9 @@ function projectDetailView(){
   const head=`<div class="subbar">
     <div style="display:flex;align-items:center;gap:12px">
       <button class="mini" data-backprojects>‹ Projects</button>
-      <div><div class="view-title" style="display:flex;align-items:center;gap:9px"><span class="pdot" style="width:12px;height:12px;background:${pr.color}"></span>${esc(pr.name)} <span class="pill st-${pr.status}" style="font-family:var(--ui)">${pr.status}</span></div><div class="view-sub">Allocation mapping, variance and trend</div></div>
+      <div><div class="view-title" style="display:flex;align-items:center;gap:9px"><span class="pdot" style="width:12px;height:12px;background:${pr.color}"></span>${esc(pr.name)} <span class="pill st-${pr.status}" style="font-family:var(--ui)">${pr.status}</span></div><div class="view-sub">Projects / ${esc(pr.name)}</div></div>
     </div>
-    <div class="spacer"></div><button class="btn btn-outline" data-report>⤢ Report</button>${unitToggle}${nav}
+    <div class="spacer"></div><button class="btn btn-outline" data-minimize style="width:36px;height:36px">−</button><button class="btn btn-outline" data-report>⤢ Report</button>${unitToggle}${nav}
   </div>`;
 
   const tiles=`<div class="tiles">
@@ -1491,7 +1509,7 @@ function projectDetailView(){
     const al=state.allocations.filter(a=>a.personId===pid&&a.projectId===pr.id);
     let mapStr='<span style="color:var(--faint)">unplanned</span>';
     if(al.length){ const s=al.map(a=>parseDate(a.startDate)).sort((x,y)=>x-y)[0]; const e=al.map(a=>parseDate(a.endDate)).sort((x,y)=>x-y).slice(-1)[0]; mapStr=`${monthDay(s)} → ${monthDay(e)}`; }
-    vrows+=`<tr><td style="font-weight:600">${esc(p?p.name:'—')}</td><td>${mapStr}</td><td class="num-cell">${loadStr(pl,1)}</td><td class="num-cell">${loadStr(ac,1)}</td><td class="num-cell ${d>0?'v-over':d<0?'v-under':''}">${signed(d)}${pl?' · '+Math.round(ac/pl*100)+'%':''}</td></tr>`;
+    vrows+=`<tr><td><button class="pill" data-openperson="${pid}" style="border:0;background:none;cursor:pointer;font:inherit;font-weight:600"><strong style="color:var(--accent);text-decoration:underline">${esc(p?p.name:'—')}</strong></button></td><td>${mapStr}</td><td class="num-cell">${loadStr(pl,1)}</td><td class="num-cell">${loadStr(ac,1)}</td><td class="num-cell ${d>0?'v-over':d<0?'v-under':''}">${signed(d)}${pl?' · '+Math.round(ac/pl*100)+'%':''}</td></tr>`;
   });
   const vtable=`<div class="panel mt"><div class="panel-head"><h3>By person</h3><span class="view-sub">mapping &amp; variance · this window</span></div>
     <table class="list"><thead><tr><th>Person</th><th>Mapped</th><th>Planned</th><th>Actual</th><th>Variance</th></tr></thead>
@@ -1660,8 +1678,9 @@ function closeReport(){ document.getElementById('reportRoot').innerHTML=''; docu
 /* ===================== modals ===================== */
 function openModal(html){document.getElementById('modalRoot').innerHTML=`<div class="scrim" data-scrim>${html}</div>`;}
 function closeModal(){document.getElementById('modalRoot').innerHTML='';}
-function modalShell(title,body,foot){
-  return `<div class="modal" data-stop><div class="modal-head"><h3>${title}</h3><button class="closex" data-scrim-close>×</button></div><div class="modal-body">${body}</div><div class="modal-foot">${foot}</div></div>`;
+function modalShell(title,body,foot,popOutType){
+  const popOut=popOutType?`<button class="icon-btn" title="Pop out to full page" data-popout="${popOutType}" style="width:36px;height:36px">⤢</button>`:'';
+  return `<div class="modal" data-stop><div class="modal-head"><h3>${title}</h3><div style="display:flex;gap:8px;margin-left:auto">${popOut}<button class="closex" data-scrim-close>×</button></div></div><div class="modal-body">${body}</div><div class="modal-foot">${foot}</div></div>`;
 }
 function personModal(p){ p=p||{}; ui.editPersonId=p.id||'';
   const supOpts=state.people.filter(x=>x.id!==p.id).map(x=>`<option value="${x.id}" ${p.supervisorId===x.id?'selected':''}>${esc(x.name)}</option>`).join('');
@@ -1685,7 +1704,7 @@ function personModal(p){ p=p||{}; ui.editPersonId=p.id||'';
       </div>
       <button class="mini" id="f_add_blocker" style="width:100%;background:var(--accent);color:#fff">+ Add this blocker</button>
     </div>
-  `,`<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" data-save="person" data-id="${p.id||''}">${p.id?'Save':'Add person'}</button>`);
+  `,`<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" data-save="person" data-id="${p.id||''}">${p.id?'Save':'Add person'}</button>`,'person');
 }
 function projectModal(p){ p=p||{}; const color=p.color||PALETTE[state.projects.length%PALETTE.length];
   const sw=PALETTE.map(c=>`<div class="swpick ${c===color?'sel':''}" data-sw="${c}" style="background:${c}"></div>`).join('');
@@ -1697,7 +1716,7 @@ function projectModal(p){ p=p||{}; const color=p.color||PALETTE[state.projects.l
       <div class="field"><label>Portfolio</label><input id="f_portfolio" value="${esc(p.portfolio||'')}" placeholder="e.g. Digital Transformation"></div>
     </div>
     <div class="field"><label>Color</label><div class="swatches" id="f_sw">${sw}</div><input type="hidden" id="f_color" value="${color}"></div>
-  `,`<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" data-save="project" data-id="${p.id||''}">${p.id?'Save':'Add project'}</button>`);
+  `,`<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" data-save="project" data-id="${p.id||''}">${p.id?'Save':'Add project'}</button>`,'project');
 }
 function allocModal(a){ a=a||{};
   if(!state.people.length||!state.projects.length){
@@ -1924,6 +1943,8 @@ document.body.addEventListener('click',e=>{
   const pg=t.closest('[data-projgrid]'); if(pg){ui.projGridMode=pg.dataset.projgrid;render();return;}
   const risk=t.closest('[data-show-risk]'); if(risk){const p=proj(risk.dataset.showRisk);const rd=projectRiskDetails(risk.dataset.showRisk);openModal(`<div class="modal" data-stop><div class="modal-head"><h3>${esc(p.name)} — Risk Breakdown</h3><button class="closex" data-scrim-close>×</button></div><div class="modal-body"><div style="display:grid;gap:12px"><div style="background:#fafafa;padding:12px;border-radius:8px"><div style="font-weight:600;margin-bottom:4px">Utilization Risk</div><div style="display:flex;justify-content:space-between;font-size:13px"><span>${rd.util}% allocated</span><span style="font-weight:600;color:${rd.utilPoints>=3?'var(--over)':rd.utilPoints>0?'var(--near)':'var(--ok)'}">${rd.utilPoints} points</span></div><div style="font-size:11px;color:var(--muted);margin-top:4px">${rd.util>90?'High utilization (>90%) indicates tight capacity':rd.util>75?'Elevated utilization (75-90%) requires monitoring':'Low utilization is healthy'}</div></div><div style="background:#fafafa;padding:12px;border-radius:8px"><div style="font-weight:600;margin-bottom:4px">Critical Issues</div><div style="display:flex;justify-content:space-between;font-size:13px"><span>${rd.raids} open High-severity RAID${rd.raids!==1?'s':''}</span><span style="font-weight:600;color:${rd.raidPoints>0?'var(--over)':'var(--ok)'}">${rd.raidPoints} points</span></div><div style="font-size:11px;color:var(--muted);margin-top:4px">${rd.raids>0?'Active issues need attention':'No critical issues'}</div></div><div style="background:#fafafa;padding:12px;border-radius:8px;border-left:4px solid ${rd.level==='Critical'?'var(--over)':rd.level==='High'?'#d1495d':rd.level==='Medium'?'var(--near)':'var(--ok)'}"><div style="font-weight:600;margin-bottom:4px">Overall Risk</div><div style="display:flex;justify-content:space-between;font-size:14px"><span>${rd.total} total points</span><span style="font-weight:600;font-size:16px;color:${rd.level==='Critical'?'var(--over)':rd.level==='High'?'#d1495d':rd.level==='Medium'?'var(--near)':'var(--ok)'}">${rd.level}</span></div></div></div></div><div class="modal-foot"><button class="btn btn-primary" data-scrim-close>Close</button></div></div>`);return;}
   const wif=t.closest('[data-whatif]'); if(wif){openModal(whatIfModal());setTimeout(()=>{const calcBtn=document.getElementById('wi_calc');if(calcBtn){calcBtn.onclick=()=>{const name=document.getElementById('wi_name').value||'New Project';const hours=parseInt(document.getElementById('wi_hours').value)||0;const start=document.getElementById('wi_start').value;const end=document.getElementById('wi_end').value;if(!start||!end){alert('Please set start and end dates');return;}const result=whatIfScenario(name,hours,start,end);const impDiv=document.getElementById('wi_impact');if(result&&result.impact.length>0){let html=`<div style="color:var(--over);font-weight:600;margin-bottom:8px">${result.impact.length} person/people would go over capacity:</div>`;result.impact.forEach(x=>{const maxUtil=Math.round(Math.max(...x.newUtil)*100);html+=`<div style="padding:6px;background:white;border-radius:4px;margin-bottom:4px;font-size:12px"><strong>${esc(x.person.name)}</strong> — peak ${maxUtil}% util</div>`;});impDiv.innerHTML=html;impDiv.style.display='block';}else{impDiv.innerHTML='<div style="color:var(--ok);font-weight:600">✓ No one goes over capacity</div>';impDiv.style.display='block';}}}},0);return;}
+  const pop=t.closest('[data-popout]'); if(pop){const type=pop.dataset.popout; ui.detailViewMode='page'; ui.modalContext={type,id:''}; closeModal(); if(type==='person'&&ui.personId)ui.tab='person'; else if(type==='project'&&ui.projectId)ui.tab='project'; render(); return;}
+  const min=t.closest('[data-minimize]'); if(min){ui.detailViewMode='modal'; const personId=ui.personId||''; const projectId=ui.projectId||''; if(personId){const p=person(personId); if(p)openModal(personModal(p));} else if(projectId){const pr=proj(projectId); if(pr)openModal(projectModal(pr));} return;}
   const opj=t.closest('[data-openproject]'); if(opj){ui.tab='project';ui.projectId=opj.dataset.openproject;ui.projGridMode='planned';render();return;}
   const opf=t.closest('[data-portfolio]'); if(opf){ui.tab='portfolio';ui.portfolioId=opf.dataset.portfolio;render();return;}
   if(t.closest('[data-backprojects]')){ui.tab='projects';render();return;}
