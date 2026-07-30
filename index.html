@@ -322,7 +322,7 @@ const KEY='rm_capacity_v1', SHARED=true;
 const PALETTE=['#4338ca','#0f766e','#b45309','#be185d','#0369a1','#7c3aed','#15803d','#b91c1c','#0891b2','#a16207'];
 let state={people:[],projects:[],allocations:[],actuals:[],settings:{stdWeek:40,warnPct:0.9}};
 let ui={tab:'capacity',windowStart:mondayOf(new Date()),weeks:8,unit:'hours',gridMode:'planned',
-        filters:{role:'',team:'',skill:''},effortWeek:mondayOf(new Date()),effortPerson:'',effortExtra:[],
+        filters:{role:'',team:'',skill:'',supervisor:'',portfolio:''},effortWeek:mondayOf(new Date()),effortPerson:'',effortExtra:[],
         projectId:'',projGridMode:'planned',
         allocFilters:{person:'',project:'',minLoad:'',period:''},allocSort:{key:'start',dir:'desc'}};
 const uid=()=> (crypto.randomUUID?crypto.randomUUID():'id'+Math.random().toString(36).slice(2)+Date.now().toString(36));
@@ -418,8 +418,8 @@ function applySettingsRow(o){ if(!o)return; state.settings.stdWeek=+o.std_week||
 async function fetchAll(){
   const q=(tb,cols)=>supa.from(tb).select(cols).eq('org_id',orgId);
   const [pe,pr,su,ra,al,ef]=await Promise.all([
-    q('people','id,name,role,team,skills,capacity_hours'),
-    q('projects','id,name,status,color,scope'),
+    q('people','id,name,role,team,skills,capacity_hours,supervisor_id'),
+    q('projects','id,name,status,color,scope,portfolio'),
     q('status_updates','id,project_id,date,status,text'),
     q('raid_items','id,project_id,type,title,detail,owner,severity,status,due'),
     q('allocations','id,person_id,project_id,hours_per_week,start_date,end_date'),
@@ -427,8 +427,8 @@ async function fetchAll(){
   ]);
   const bad=[pe,pr,su,ra,al,ef].find(r=>r.error);
   if(bad){ console.error(bad.error); toast('Couldn’t load team data'); return; }
-  state.people=(pe.data||[]).map(r=>({id:r.id,name:r.name,role:r.role||'',team:r.team||'',skills:r.skills||[],capacityHours:+r.capacity_hours||0}));
-  state.projects=(pr.data||[]).map(r=>({id:r.id,name:r.name,status:r.status||'',color:r.color||PALETTE[0],scope:r.scope||'',updates:[],raid:[]}));
+  state.people=(pe.data||[]).map(r=>({id:r.id,name:r.name,role:r.role||'',team:r.team||'',skills:r.skills||[],capacityHours:+r.capacity_hours||0,supervisorId:r.supervisor_id||null}));
+  state.projects=(pr.data||[]).map(r=>({id:r.id,name:r.name,status:r.status||'',color:r.color||PALETTE[0],scope:r.scope||'',portfolio:r.portfolio||'',updates:[],raid:[]}));
   const byId={}; state.projects.forEach(p=>byId[p.id]=p);
   (su.data||[]).forEach(r=>{const p=byId[r.project_id];if(p)p.updates.push({id:r.id,date:r.date||'',status:r.status||'',text:r.text||''});});
   (ra.data||[]).forEach(r=>{const p=byId[r.project_id];if(p)p.raid.push({id:r.id,type:r.type,title:r.title,detail:r.detail||'',owner:r.owner||'',severity:r.severity||'',status:r.status||'',due:r.due||''});});
@@ -442,9 +442,9 @@ async function fetchAll(){
 function flatten(){
   const t={people:{},projects:{},status_updates:{},raid_items:{},allocations:{},effort_logs:{},
            _settings:{std_week:state.settings.stdWeek,warn_pct:state.settings.warnPct}};
-  state.people.forEach(p=>t.people[p.id]={id:p.id,org_id:orgId,name:p.name,role:p.role||null,team:p.team||null,skills:p.skills||[],capacity_hours:p.capacityHours||0});
+  state.people.forEach(p=>t.people[p.id]={id:p.id,org_id:orgId,name:p.name,role:p.role||null,team:p.team||null,skills:p.skills||[],capacity_hours:p.capacityHours||0,supervisor_id:p.supervisorId||null});
   state.projects.forEach(p=>{
-    t.projects[p.id]={id:p.id,org_id:orgId,name:p.name,status:p.status||null,color:p.color||null,scope:p.scope||null};
+    t.projects[p.id]={id:p.id,org_id:orgId,name:p.name,status:p.status||null,color:p.color||null,scope:p.scope||null,portfolio:p.portfolio||null};
     (p.updates||[]).forEach(u=>t.status_updates[u.id]={id:u.id,org_id:orgId,project_id:p.id,date:u.date||null,status:u.status||null,text:u.text||null});
     (p.raid||[]).forEach(r=>t.raid_items[r.id]={id:r.id,org_id:orgId,project_id:p.id,type:r.type,title:r.title,detail:r.detail||null,owner:r.owner||null,severity:r.severity||null,status:r.status||null,due:r.due||null});
   });
@@ -612,7 +612,20 @@ const person=id=>state.people.find(p=>p.id===id);
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
 function filteredPeople(){
   const f=ui.filters;
-  return state.people.filter(p=>(!f.role||p.role===f.role)&&(!f.team||p.team===f.team)&&(!f.skill||(p.skills||[]).includes(f.skill)));
+  return state.people.filter(p=>{
+    if(f.role&&p.role!==f.role)return false;
+    if(f.team&&p.team!==f.team)return false;
+    if(f.skill&&!(p.skills||[]).includes(f.skill))return false;
+    if(f.supervisor&&p.supervisorId!==state.people.find(x=>x.name===f.supervisor)?.id)return false;
+    if(f.portfolio){
+      const hasAlloc=state.allocations.filter(a=>a.personId===p.id).some(a=>{
+        const prj=proj(a.projectId);
+        return prj&&prj.portfolio===f.portfolio;
+      });
+      if(!hasAlloc)return false;
+    }
+    return true;
+  });
 }
 
 /* ===================== unit formatting ===================== */
@@ -746,9 +759,12 @@ function filterBar(){
   const roles=[...new Set(state.people.map(p=>p.role).filter(Boolean))].sort();
   const teams=[...new Set(state.people.map(p=>p.team).filter(Boolean))].sort();
   const skills=[...new Set(state.people.flatMap(p=>p.skills||[]))].sort();
+  const supervisors=state.people.filter(p=>state.people.some(x=>x.supervisorId===p.id)).map(p=>p.name).sort();
+  const portfolios=[...new Set(state.projects.map(p=>p.portfolio).filter(Boolean))].sort();
   const sel=(name,label,opts,val)=>`<select class="fsel" data-filter="${name}"><option value="">${label}: all</option>${opts.map(o=>`<option ${val===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
-  const any=ui.filters.role||ui.filters.team||ui.filters.skill;
-  return `<div class="filters">${sel('role','Role',roles,ui.filters.role)}${sel('team','Team',teams,ui.filters.team)}${sel('skill','Skill',skills,ui.filters.skill)}${any?'<button class="mini" data-clearfilter>Clear filters</button>':''}</div>`;
+  const any=ui.filters.role||ui.filters.team||ui.filters.skill||ui.filters.supervisor||ui.filters.portfolio;
+  const filterHTML=`${sel('role','Role',roles,ui.filters.role)}${sel('team','Team',teams,ui.filters.team)}${sel('skill','Skill',skills,ui.filters.skill)}${supervisors.length?sel('supervisor','Supervisor',supervisors,ui.filters.supervisor):''}${portfolios.length?sel('portfolio','Portfolio',portfolios,ui.filters.portfolio):''}`;
+  return `<div class="filters">${filterHTML}${any?'<button class="mini" data-clearfilter>Clear filters</button>':''}</div>`;
 }
 
 function trendArrow(pid,weeks){
@@ -1287,12 +1303,14 @@ function modalShell(title,body,foot){
   return `<div class="modal" data-stop><div class="modal-head"><h3>${title}</h3><button class="closex" data-scrim-close>×</button></div><div class="modal-body">${body}</div><div class="modal-foot">${foot}</div></div>`;
 }
 function personModal(p){ p=p||{};
+  const supOpts=state.people.filter(x=>x.id!==p.id).map(x=>`<option value="${x.id}" ${p.supervisorId===x.id?'selected':''}>${esc(x.name)}</option>`).join('');
   return modalShell(p.id?'Edit person':'New person',`
     <div class="field"><label>Name</label><input id="f_name" value="${esc(p.name||'')}" placeholder="e.g. Jordan Lee"></div>
     <div class="two">
       <div class="field"><label>Role</label><input id="f_role" value="${esc(p.role||'')}" placeholder="e.g. Developer"></div>
       <div class="field"><label>Team</label><input id="f_team" value="${esc(p.team||'')}" placeholder="optional"></div>
     </div>
+    <div class="field"><label>Supervisor</label><select id="f_supervisor"><option value="">None</option>${supOpts}</select></div>
     <div class="field"><label>Skills (comma-separated)</label><input id="f_skills" value="${esc((p.skills||[]).join(', '))}" placeholder="e.g. Oracle, Integrations"></div>
     <div class="field"><label>Weekly capacity (hours)</label><input id="f_cap" type="number" min="0" step="1" value="${p.capacityHours!=null?p.capacityHours:40}"></div>
   `,`<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" data-save="person" data-id="${p.id||''}">${p.id?'Save':'Add person'}</button>`);
@@ -1302,7 +1320,10 @@ function projectModal(p){ p=p||{}; const color=p.color||PALETTE[state.projects.l
   const opts=['Active','Planned','On hold','Done'].map(s=>`<option ${p.status===s?'selected':''}>${s}</option>`).join('');
   return modalShell(p.id?'Edit project':'New project',`
     <div class="field"><label>Project name</label><input id="f_pname" value="${esc(p.name||'')}" placeholder="e.g. Laserfiche Upgrade"></div>
-    <div class="field"><label>Status</label><select id="f_status">${opts}</select></div>
+    <div class="two">
+      <div class="field"><label>Status</label><select id="f_status">${opts}</select></div>
+      <div class="field"><label>Portfolio</label><input id="f_portfolio" value="${esc(p.portfolio||'')}" placeholder="e.g. Digital Transformation"></div>
+    </div>
     <div class="field"><label>Color</label><div class="swatches" id="f_sw">${sw}</div><input type="hidden" id="f_color" value="${color}"></div>
   `,`<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" data-save="project" data-id="${p.id||''}">${p.id?'Save':'Add project'}</button>`);
 }
@@ -1377,13 +1398,13 @@ function cellModal(personId,weekISO){
 /* ===================== mutations ===================== */
 function savePerson(id){
   const name=val('f_name').trim(); if(!name)return toast('Name is required');
-  const o={name,role:val('f_role').trim(),team:val('f_team').trim(),skills:val('f_skills').split(',').map(s=>s.trim()).filter(Boolean),capacityHours:Math.max(0,+val('f_cap')||0)};
+  const o={name,role:val('f_role').trim(),team:val('f_team').trim(),skills:val('f_skills').split(',').map(s=>s.trim()).filter(Boolean),capacityHours:Math.max(0,+val('f_cap')||0),supervisorId:val('f_supervisor')||null};
   if(id)Object.assign(person(id),o); else state.people.push({id:uid(),...o});
   done();
 }
 function saveProject(id){
   const name=val('f_pname').trim(); if(!name)return toast('Project name is required');
-  const o={name,status:val('f_status'),color:val('f_color')};
+  const o={name,status:val('f_status'),color:val('f_color'),portfolio:val('f_portfolio').trim()};
   if(id)Object.assign(proj(id),o); else state.projects.push({id:uid(),...o});
   done();
 }
@@ -1413,11 +1434,13 @@ function seedSample(){
     ['Tom Becker','QA Lead','Quality',['Testing','Automation'],40],
     ['Lena Vasquez','Developer','Engineering',['Front-end','APIs','Databases'],40],
     ['Sam Whitfield','Data Analyst','Analytics',['SQL','Analytics','Reporting'],24],
-  ].map(([name,role,team,skills,capacityHours])=>({id:uid(),name,role,team,skills,capacityHours}));
+  ].map(([name,role,team,skills,capacityHours])=>({id:uid(),name,role,team,skills,capacityHours,supervisorId:null}));
+  // Set supervisors: Dana supervises Priya, Marcus supervises Lena
+  ppl[2].supervisorId=ppl[0].id; ppl[4].supervisorId=ppl[1].id;
   const prj=[
-    ['Customer Portal Redesign','Active'],['ERP Upgrade','Active'],['Data Warehouse Migration','Planned'],
-    ['Mobile App Launch','Active'],['Network Refresh','On hold'],['CRM Rollout','Active'],
-  ].map(([name,status],i)=>({id:uid(),name,status,color:PALETTE[i%PALETTE.length]}));
+    ['Customer Portal Redesign','Active','Digital Transformation'],['ERP Upgrade','Active','Core Systems'],['Data Warehouse Migration','Planned','Analytics'],
+    ['Mobile App Launch','Active','Digital Transformation'],['Network Refresh','On hold','Infrastructure'],['CRM Rollout','Active','Core Systems'],
+  ].map(([name,status,portfolio],i)=>({id:uid(),name,status,color:PALETTE[i%PALETTE.length],portfolio}));
   const A=(pi,pri,h,o,d)=>({id:uid(),personId:ppl[pi].id,projectId:prj[pri].id,hoursPerWeek:h,startDate:iso(addDays(wk,o*7)),endDate:iso(addDays(wk,(d*7)-1))});
   const allocs=[
     A(0,0,16,0,8),A(0,1,12,0,6),A(0,3,14,2,8),
