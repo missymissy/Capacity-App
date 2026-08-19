@@ -305,6 +305,7 @@
       <button class="tab" data-tab="people">People</button>
       <button class="tab" data-tab="projects">Projects</button>
       <button class="tab" data-tab="portfolios">Portfolios</button>
+      <button class="tab" data-tab="backlog">Backlog</button>
     </nav>
     <div class="spacer"></div>
     <button class="btn btn-primary" id="primaryAdd">+ New</button>
@@ -334,12 +335,13 @@
 /* ===================== state + storage ===================== */
 const KEY='rm_capacity_v1', SHARED=true;
 const PALETTE=['#4338ca','#0f766e','#b45309','#be185d','#0369a1','#7c3aed','#15803d','#b91c1c','#0891b2','#a16207'];
-let state={people:[],projects:[],allocations:[],actuals:[],settings:{stdWeek:40,warnPct:0.9}};
+let state={people:[],projects:[],allocations:[],actuals:[],backlog:[],settings:{stdWeek:40,warnPct:0.9}};
 let ui={tab:'capacity',windowStart:mondayOf(new Date()),weeks:8,unit:'hours',gridMode:'planned',
         filters:{role:'',team:'',skill:'',supervisor:'',portfolio:''},effortWeek:mondayOf(new Date()),effortPerson:'',effortExtra:[],
         projectId:'',projGridMode:'planned',portfolioId:'',personId:'',editPersonId:'',
         allocFilters:{person:'',project:'',minLoad:'',period:''},allocSort:{key:'start',dir:'desc'},
-        detailViewMode:'modal',modalContext:{type:'',id:''}};
+        detailViewMode:'modal',modalContext:{type:'',id:''},
+        backlogFilters:{status:'',priority:'',portfolio:''}};
 const uid=()=> (crypto.randomUUID?crypto.randomUUID():'id'+Math.random().toString(36).slice(2)+Date.now().toString(36));
 
 // Storage backend: prefer Claude shared storage; fall back to this browser; else memory-only.
@@ -716,6 +718,7 @@ function render(){
   else if(ui.tab==='project') v.innerHTML=projectDetailView();
   else if(ui.tab==='portfolio') v.innerHTML=portfolioDetailView();
   else if(ui.tab==='portfolios') v.innerHTML=portfoliosView();
+  else if(ui.tab==='backlog') v.innerHTML=backlogView();
   else v.innerHTML=projectsView();
 }
 
@@ -1275,6 +1278,45 @@ function portfolioTrendSVG(portfolioId,weeks){
   </svg>`;
 }
 
+function backlogView(){
+  const sorted=state.backlog.filter(item=>{
+    if(ui.backlogFilters.status&&item.status!==ui.backlogFilters.status)return false;
+    if(ui.backlogFilters.priority&&item.priority!==+ui.backlogFilters.priority)return false;
+    if(ui.backlogFilters.portfolio&&item.portfolio!==ui.backlogFilters.portfolio)return false;
+    return true;
+  }).sort((a,b)=>a.priority-b.priority);
+
+  const portfolios=[...new Set(state.backlog.map(i=>i.portfolio).filter(Boolean))].sort();
+
+  let rows='';
+  sorted.forEach(item=>{
+    const resources=item.assignedResources||[];
+    const peopleStr=resources.length?resources.map(pid=>{const p=person(pid);return esc(p?p.name:'—');}).join(', '):'—';
+    const statusColor=item.status==='ready'?'var(--ok)':item.status==='approved'?'var(--accent)':'var(--muted)';
+    rows+=`<tr><td style="font-weight:600">${esc(item.name)}</td><td><span class="pill" style="background:${statusColor};color:#fff;padding:3px 8px;font-size:11px">${item.status}</span></td><td>${item.priority}</td><td class="num-cell">${item.loe}h</td><td style="font-size:12px">${peopleStr}</td><td>${item.portfolio||'—'}</td><td><button class="mini" data-edit-backlog="${item.id}">Edit</button><button class="mini" data-convert-backlog="${item.id}">→ Project</button><button class="mini del" data-del-backlog="${item.id}">Delete</button></td></tr>`;
+  });
+
+  if(!rows){
+    rows=`<tr><td colspan="7" style="text-align:center;padding:20px;color:var(--muted)">No backlog items</td></tr>`;
+  }
+
+  const head=`<div style="display:flex;align-items:center;gap:12px;padding:0 18px;margin-bottom:16px">
+    <div><div class="view-title">Backlog</div><div class="view-sub">Prioritized pipeline of future work · drag to reorder</div></div>
+    <div style="flex:1"></div>
+    <button class="btn btn-primary" data-open="backlog">+ New item</button>
+  </div>`;
+
+  const filterHTML=`<div class="filters">
+    <select class="fsel" data-filter-backlog="status"><option value="">Status: all</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="ready">Ready</option></select>
+    <select class="fsel" data-filter-backlog="priority"><option value="">Priority: all</option><option value="1">1 (High)</option><option value="2">2</option><option value="3">3 (Medium)</option><option value="4">4</option><option value="5">5 (Low)</option></select>
+    ${portfolios.length?`<select class="fsel" data-filter-backlog="portfolio"><option value="">Portfolio: all</option>${portfolios.map(p=>'<option value="'+esc(p)+'">'+esc(p)+'</option>').join('')}</select>`:''}
+    ${ui.backlogFilters.status||ui.backlogFilters.priority||ui.backlogFilters.portfolio?`<button class="mini" data-clear-backlog-filter>Clear filters</button>`:''}
+  </div>`;
+
+  return head+filterHTML+
+    `<div class="wrap"><div class="panel"><table class="list"><thead><tr><th>Name</th><th>Status</th><th>Priority</th><th>LOE</th><th>Resources</th><th>Portfolio</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+
 function portfolioDetailView(){
   const pf=ui.portfolioId;
   const projects=state.projects.filter(p=>(p.portfolio||'Unassigned')===pf);
@@ -1737,6 +1779,23 @@ function allocModal(a){ a=a||{};
     <div class="two"><div class="field"><label>Start</label><input id="f_start" type="date" value="${start}"></div><div class="field"><label>End</label><input id="f_end" type="date" value="${end}"></div></div>
   `,`<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" data-save="alloc" data-id="${a.id||''}">${a.id?'Save':'Add allocation'}</button>`);
 }
+function backlogModal(item){ item=item||{}; const portfolios=[...new Set(state.backlog.map(i=>i.portfolio).filter(Boolean))].sort();
+  const pOpts=state.people.map(p=>`<option value="${p.id}" ${item.assignedResources&&item.assignedResources.includes(p.id)?'selected':''}>${esc(p.name)}</option>`).join('');
+  return modalShell(item.id?'Edit backlog item':'New backlog item',`
+    <div class="field"><label>Name</label><input id="bi_name" value="${esc(item.name||'')}" placeholder="e.g. Mobile app redesign"></div>
+    <div class="two">
+      <div class="field"><label>Status</label><select id="bi_status"><option ${item.status==='pending'?'selected':''}>pending</option><option ${item.status==='approved'?'selected':''}>approved</option><option ${item.status==='ready'?'selected':''}>ready</option></select></div>
+      <div class="field"><label>Priority (1-5)</label><select id="bi_priority"><option ${item.priority===1?'selected':''}>1 - High</option><option ${item.priority===2||!item.priority?'selected':''}>2</option><option ${item.priority===3?'selected':''}>3 - Medium</option><option ${item.priority===4?'selected':''}>4</option><option ${item.priority===5?'selected':''}>5 - Low</option></select></div>
+    </div>
+    <div class="two">
+      <div class="field"><label>LOE (hours)</label><input id="bi_loe" type="number" min="0" step="1" value="${item.loe||0}"></div>
+      <div class="field"><label>Portfolio</label><input id="bi_portfolio" value="${esc(item.portfolio||'')}" placeholder="e.g. Digital Transformation" list="portfolio_list"></div>
+      <datalist id="portfolio_list">${portfolios.map(p=>'<option value="'+esc(p)+'">').join('')}</datalist>
+    </div>
+    <div class="field"><label>Assign resources (hold Ctrl to select multiple)</label><select id="bi_resources" multiple size="4">${pOpts}</select></div>
+    <div class="field"><label>Description</label><textarea id="bi_desc" rows="3" placeholder="What is this work about?">${esc(item.description||'')}</textarea></div>
+  `,`<button class="btn btn-outline" data-scrim-close>Cancel</button><button class="btn btn-primary" data-save="backlog" data-id="${item.id||''}">${item.id?'Save':'Add item'}</button>`);
+}
 function storageBytes(){ try{return new Blob([JSON.stringify(state)]).size;}catch(e){return JSON.stringify(state).length;} }
 function fmtBytes(n){ return n<1024?n+' B': n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(2)+' MB'; }
 function csvCell(v){ v=String(v==null?'':v); return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }
@@ -1810,6 +1869,14 @@ function saveAlloc(id){
   if(parseDate(endDate)<parseDate(startDate))return toast('End date is before start date');
   const o={personId:val('f_person'),projectId:val('f_project'),hoursPerWeek:Math.max(0,+val('f_hours')||0),startDate,endDate};
   if(id)Object.assign(state.allocations.find(a=>a.id===id),o); else state.allocations.push({id:uid(),...o});
+  done();
+}
+function saveBacklog(id){
+  const name=val('bi_name').trim(); if(!name)return toast('Name is required');
+  const resourceSelect=document.getElementById('bi_resources');
+  const assignedResources=Array.from(resourceSelect.selectedOptions).map(o=>o.value);
+  const o={name,status:val('bi_status'),priority:+val('bi_priority'),loe:Math.max(0,+val('bi_loe')||0),portfolio:val('bi_portfolio').trim(),description:val('bi_desc').trim(),assignedResources};
+  if(id)Object.assign(state.backlog.find(b=>b.id===id),o); else state.backlog.push({id:uid(),...o});
   done();
 }
 function saveSettings(){
@@ -1967,7 +2034,7 @@ document.body.addEventListener('click',e=>{
   const le=t.closest('[data-logeffort]');
   if(le){const[pid,wk]=le.dataset.logeffort.split('|');ui.tab='effort';ui.effortPerson=pid;ui.effortWeek=parseDate(wk);ui.effortExtra=[];closeModal();render();return;}
   const open=t.closest('[data-open]');
-  if(open){const k=open.dataset.open;openModal(k==='person'?personModal():k==='project'?projectModal():allocModal());return;}
+  if(open){const k=open.dataset.open;openModal(k==='person'?personModal():k==='project'?projectModal():k==='backlog'?backlogModal():allocModal());return;}
   if(t.dataset.act==='sample'){loadSample();return;}
   const rb=t.closest('[data-rebalance]');
   if(rb){const[pid,prj,h,wk]=rb.dataset.rebalance.split('|');openModal(allocModal({personId:pid,projectId:prj,hoursPerWeek:+h,startDate:wk,endDate:iso(addDays(parseDate(wk),6))}));return;}
@@ -1976,6 +2043,11 @@ document.body.addEventListener('click',e=>{
   if(t.dataset.editPerson){openModal(personModal(person(t.dataset.editPerson)));return;}
   if(t.dataset.editProject){openModal(projectModal(proj(t.dataset.editProject)));return;}
   if(t.dataset.editAlloc){openModal(allocModal(state.allocations.find(a=>a.id===t.dataset.editAlloc)));return;}
+  if(t.dataset.editBacklog){openModal(backlogModal(state.backlog.find(b=>b.id===t.dataset.editBacklog)));return;}
+  if(t.dataset.convertBacklog){const item=state.backlog.find(b=>b.id===t.dataset.convertBacklog);if(item){const proj={id:uid(),name:item.name,status:'Active',color:PALETTE[state.projects.length%PALETTE.length],portfolio:item.portfolio||'',scope:item.description||'',updates:[],raid:[]};state.projects.push(proj);item.status='converted';persist();render();toast('Converted to project: '+item.name);}return;}
+  if(t.dataset.delBacklog){if(confirm('Delete this backlog item?')){state.backlog=state.backlog.filter(b=>b.id!==t.dataset.delBacklog);persist();render();}return;}
+  const filterBacklog=t.closest('[data-filter-backlog]');if(filterBacklog){ui.backlogFilters[filterBacklog.dataset.filterBacklog]=filterBacklog.value;render();return;}
+  if(t.closest('[data-clear-backlog-filter]')){ui.backlogFilters={status:'',priority:'',portfolio:''};render();return;}
   if(t.dataset.delPerson){if(confirm('Delete this person, their allocations and effort?')){state.allocations=state.allocations.filter(a=>a.personId!==t.dataset.delPerson);state.actuals=state.actuals.filter(a=>a.personId!==t.dataset.delPerson);del(state.people,t.dataset.delPerson);}return;}
   if(t.dataset.delProject){if(confirm('Delete this project, its allocations and effort?')){state.allocations=state.allocations.filter(a=>a.projectId!==t.dataset.delProject);state.actuals=state.actuals.filter(a=>a.projectId!==t.dataset.delProject);del(state.projects,t.dataset.delProject);}return;}
   if(t.dataset.delAlloc){del(state.allocations,t.dataset.delAlloc);return;}
@@ -1998,7 +2070,7 @@ document.body.addEventListener('click',e=>{
   if(t.id==='f_add_blocker'){const type=val('f_blocker_type'),start=val('f_blocker_start'),end=val('f_blocker_end');if(!start||!end)return toast('Pick start and end dates');const p=ui.editPersonId?person(ui.editPersonId):{};if(!p.blockers)p.blockers=[];p.blockers.push({type,startDate:start,endDate:end});openModal(personModal(p));return;}
   if(t.dataset.delBlocker!==undefined){const p=ui.editPersonId?person(ui.editPersonId):{};if(p.blockers)p.blockers.splice(+t.dataset.delBlocker,1);openModal(personModal(p));return;}
   const save=t.closest('[data-save]');
-  if(save){const k=save.dataset.save,id=save.dataset.id||null;if(k==='person')savePerson(id);else if(k==='project')saveProject(id);else if(k==='settings')saveSettings();else if(k==='scope')saveScope();else if(k==='update')saveUpdate(id);else if(k==='raid')saveRaid(id);else saveAlloc(id);return;}
+  if(save){const k=save.dataset.save,id=save.dataset.id||null;if(k==='person')savePerson(id);else if(k==='project')saveProject(id);else if(k==='backlog')saveBacklog(id);else if(k==='settings')saveSettings();else if(k==='scope')saveScope();else if(k==='update')saveUpdate(id);else if(k==='raid')saveRaid(id);else saveAlloc(id);return;}
   if(t.dataset.scrimClose!==undefined){closeModal();return;}
   if(t.dataset.scrim!==undefined&&!t.closest('[data-stop]')){closeModal();return;}
 });
